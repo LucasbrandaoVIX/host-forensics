@@ -1,8 +1,8 @@
 <div align="center">
 
-# HoST-MoE
+# HostForensics
 
-### Host-Differential Spatio-Temporal Mixture of Experts for AI-Manipulated Video Forensics
+### HoST-MoE: Host-Differential Spatio-Temporal Mixture of Experts for AI-Manipulated Video Forensics
 
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.11+-3776AB.svg?logo=python&logoColor=white)](pyproject.toml)
@@ -196,7 +196,7 @@ python scripts/prepare_diff_sbv_data.py
 <summary><b>📁 Repository Layout</b></summary>
 
 ```text
-host-forensics/
+HostForensics/
 ├── src/host_forensics/
 │   ├── models/        # mn_stem.py · backbones.py · tri_stmoe.py · shdc.py · heads.py · host_model.py
 │   ├── data/          # video_io.py · transforms.py · datasets.py

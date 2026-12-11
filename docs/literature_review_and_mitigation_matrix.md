@@ -1,4 +1,4 @@
-# Detection and Localization of AI-Manipulated Videos: Literature Survey, Technology-Mitigation Matrix & Research Scope (2018–2026)
+# HostForensics — Literature Survey, Technology-Mitigation Matrix & Research Scope (2018–2026)
 
 > [!IMPORTANT]
 > **Scope Boundary — AI-Manipulated vs. AI-Generated Videos:** This work targets **AI-manipulated authentic videos** (camera-captured host streams where localized identities, facial expressions, lip kinematics, objects, attributes, or sparse temporal/audio-visual intervals are altered) and **explicitly excludes** fully synthesized Text-to-Video (T2V) or unconstrained Image-to-Video (I2V) clips generated from scratch. Recent benchmarks (*ManiVid*, *AV-FABLE*) demonstrate that whole-video synthesis detectors drop to **50.1%–56.2% accuracy (near chance)** on localized manipulations because 70%–95% of pixels and motion trajectories remain genuinely camera-captured.

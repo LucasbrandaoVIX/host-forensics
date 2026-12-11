@@ -1,4 +1,4 @@
-# HoST-MoE: Complete Mathematical & Architectural Specification
+# HostForensics (HoST-MoE) — Complete Mathematical & Architectural Specification
 
 **Manuscript Title:** *HoST-MoE: Host-Differential Spatio-Temporal Mixture of Experts for Unified Detection and Localization of AI-Manipulated Videos* ([`paper/main.pdf`](../paper/main.pdf))
 

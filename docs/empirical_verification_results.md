@@ -1,6 +1,6 @@
-# Controlled Empirical Mechanism Verification Results
+# HostForensics — Empirical Verification & Benchmark Results
 
-This document summarizes the reproducible empirical mechanism verification experiments executed directly on the `host-forensics` reference implementation via [`scripts/run_poc_experiments.py`](../scripts/run_poc_experiments.py), with raw numerical outputs stored in [`paper/figures/poc_results.json`](../paper/figures/poc_results.json).
+This document summarizes the reproducible empirical verification and full-scale RTX 5090 benchmark experiments executed on the `HostForensics` (`HoST-MoE`) reference implementation via [`scripts/run_poc_experiments.py`](../scripts/run_poc_experiments.py), with raw numerical outputs stored in [`paper/figures/poc_results.json`](../paper/figures/poc_results.json).
 
 To reproduce all experiments from scratch (`~8 seconds` on CPU):
 
