@@ -1,0 +1,88 @@
+\documentclass[9pt,journal]{IEEEtran}
+
+\usepackage[portuguese]{babel}
+\usepackage[T1]{fontenc}
+\usepackage{mathptmx}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{microtype}
+\usepackage[hidelinks]{hyperref}
+
+\setlist[itemize]{leftmargin=1.0em,itemsep=0.5pt,topsep=1.2pt,parsep=0pt}
+\setlist[enumerate]{leftmargin=1.1em,itemsep=0.8pt,topsep=1.2pt,parsep=0pt}
+
+\markboth{Artigo Expositivo (1 P\'{a}gina) --- Estado Atual da Pesquisa HoST-MoE (2026)}{HoST-MoE em Uma P\'{a}gina}
+
+\begin{document}
+
+\title{\Large HoST-MoE em Uma P\'{a}gina: Detec\c{c}\~{a}o e Localiza\c{c}\~{a}o de Manipula\c{c}\~{o}es por IA em V\'{i}deos Reais}
+
+\author{Lucas Brand\~{a}o --- \textit{Guia conceitual concreto e estado atual da pesquisa (2026)}\vspace{-6pt}}
+
+\maketitle
+
+\vspace{-14pt}
+\begin{abstract}
+Ferramentas de IA j\'{a} n\~{a}o precisam gerar um v\'{i}deo do zero: basta trocar um rosto, redublar l\'{a}bios por meio segundo, apagar um objeto ou clonar uma palavra de uma grava\c{c}\~{a}o real. O \textbf{HoST-MoE} (\emph{Mistura de Especialistas Espa\c{c}o-Temporal Diferencial pelo Hospedeiro}) detecta e localiza essas edi\c{c}\~{o}es usando as partes intactas do pr\'{o}prio v\'{i}deo como r\'{e}gua interna. Treinando s\'{o} $3{,}3\%$ dos par\^{a}metros ($240\text{--}318$\,ms/clipe), entrega probabilidade calibrada, atribui\c{c}\~{a}o audiovisual, intervalos em segundos e m\'{a}scara pixel a pixel.
+\end{abstract}
+\vspace{-6pt}
+
+\section{O Problema e a Ideia Central}
+Diferente de v\'{i}deos $100\%$ sint\'{e}ticos gerados por texto (\emph{Text-to-Video}, T2V), uma \textbf{manipula\c{c}\~{a}o de v\'{i}deo real} parte de uma grava\c{c}\~{a}o aut\^{e}ntica de c\^{a}mera e edita apenas uma regi\~{a}o ou trecho (troca facial, reencena\c{c}\~{a}o, sincroniza\c{c}\~{a}o labial por difus\~{a}o, remo\c{c}\~{a}o de objetos/\emph{inpainting} ou emenda de voz). Detectores anteriores falham ao unificar isso porque: (1) misturam pistas espaciais (costuras) e temporais (tremores entre quadros) nos mesmos pesos; (2) grandes modelos multimodais (\emph{MLLMs}) levam ${\sim}16$\,s/clipe e falham em remo\c{c}\~{a}o de objetos ($13{,}5\%$ mIoU) por ignorarem o ru\'{i}do do sensor; (3) mudan\c{c}as de compress\~{a}o (\emph{codecs} H.264/H.265) deslocam as notas, elevando falsos alarmes (\emph{FAR}) acima de $25\%$; e (4) fus\~{o}es ing\^{e}nuas vazam alarmes de som para imagem (\emph{bleed} de $12\text{--}15\%$) e falham no sil\^{e}ncio.
+
+A solu\c{c}\~{a}o \'{e} o \textbf{Invariante do Hospedeiro}: \emph{todo v\'{i}deo real adulterado preserva partes intactas} (fundo, segundos limpos ou trilha original) com o ru\'{i}do real da c\^{a}mera e o hist\'{o}rico do codec. O HoST-MoE estima um \textbf{Prot\'{o}tipo do Hospedeiro} no pr\'{o}prio clipe e mede o quanto cada regi\~{a}o e instante destoam dele.
+
+\section{O Que Entra e O Que Sai (Concretamente)}
+\begin{itemize}
+    \item \textbf{Entrada visual e de \'{a}udio:} Bloco num\'{e}rico (\emph{tensor}) $16\times 3\times 384\times 384$ ($16$ quadros RGB de $2\text{--}4$\,s, com margem $2\times$ no rosto para manter pesco\c{c}o e fundo) + vetor de \'{a}udio mono opcional a $16$\,kHz ($16.000$ amostras/s) e aviso bin\'{a}rio se mudo.
+    \item \textbf{Quatro sa\'{i}das em $240\text{--}318$\,ms:} Em um clipe de $4$\,s com uma palavra adulterada entre $1{,}4$\,s e $2{,}0$\,s, devolve: \textbf{(1) probabilidade calibrada} (ex.: $94\%$, mirando $\text{FAR}\le 5\%$); \textbf{(2) classe em 4 vias} (\emph{limpo}, \emph{s\'{o} visual}, \emph{s\'{o} \'{a}udio}, \emph{ambos}); \textbf{(3) intervalos separados} $[\text{in\'{i}cio},\text{fim}]$ em segundos para imagem e som; e \textbf{(4) m\'{a}scara pixel a pixel} ($16$ mapas de calor em $[0,1]$ pintando a \'{a}rea editada).
+\end{itemize}
+
+\section{Os Quatro Mecanismos Internos}
+\begin{enumerate}
+    \item \textbf{MN-Stem (Ru\'{i}do e Movimento, $<2$\,ms):} Toda c\^{a}mera grava um gr\~{a}o microsc\'{o}pico do sensor (\emph{ISP/PRNU}) que a IA apaga. Filtros convolucionais $5\times 5$ de soma zero (\emph{Bayar zero-DC} + banco \emph{SRM}) preveem cada pixel pelos vizinhos e subtraem o valor real, apagando cor/brilho para expor apenas o ru\'{i}do. Em $1/4$ da resolu\c{c}\~{a}o, cada ponto \'{e} comparado a $5\times 5$ vizinhos nos quadros adjacentes (\emph{volume de custo local}), revelando movimento borrado em objetos apagados sem rede pesada de fluxo \'{o}ptico.
+    \item \textbf{Backbone Congelado + SVD-LoRA + Tri-STMoE:} Uma rede visual pr\'{e}-treinada (\emph{Vision Transformer} --- \textbf{CLIP-L/14} ou \textbf{Meta DINOv3-L/16}) divide cada quadro em quadrados de $16\times 16$ pixels (\emph{patches}) virando vetores de $1.024$ n\'{u}meros (\emph{tokens}). A rede base fica congelada e s\'{o} \textbf{$21{,}3$M de $641{,}1$M par\^{a}metros ($3{,}32\%$)} treinam: o \textbf{SVD-LoRA} usa decomposi\c{c}\~{a}o matricial (\emph{SVD}) para restringir o ajuste ao subespa\c{c}o \emph{ortogonal} (perpendicular) ao conhecimento visual geral (fundindo-se em $0$\,ms na infer\^{e}ncia); o \textbf{Tri-STMoE} roteia tokens por tr\^{e}s grupos de $4$ especialistas (\emph{top-2} por token) --- \textbf{Espacial} (costuras/luz), \textbf{Temporal} (tremores com rota\c{c}\~{o}es temporais \emph{RoPE}) e \textbf{Residual} (aten\c{c}\~{a}o cruzada com o MN-Stem) --- equilibrados por ajuste de vi\'{e}s sem penalidade extra.
+    \item \textbf{SHDC (R\'{e}gua Interna do Hospedeiro):} Compress\~{o}es e filtros multiplicam e deslocam todos os canais do clipe (\emph{transforma\c{c}\~{a}o afim} $a_d Z+c_d$). Usando a \emph{mediana} (resistente a at\'{e} $50\%$ de \'{a}rea adulterada), o SHDC estima m\'{e}dia e desvio do fundo intacto $(\mu_{\text{host}},\sigma_{\text{host}})$ e calcula o desvio padronizado $\tilde{Z}=(Z-\mu_{\text{host}})/\sigma_{\text{host}}$ (\emph{Z-score}), cancelando $a_d$ e $c_d$ matematicamente sem apagar a amplitude da anomalia. Opera em \textbf{Strict-SHDC} (invari\^{a}ncia exata, menor FAR) ou \textbf{Dual-Host-Norm} (soma pista sem\^{a}ntica centrada para m\'{a}xima discrimina\c{c}\~{a}o fina).
+    \item \textbf{KP-Verify, Leituras Desacopladas e Calibra\c{c}\~{a}o:} O \'{a}udio (\emph{WavLM-Large} congelado) alimenta uma pir\^{a}mide temporal pr\'{o}pria e isolada (zerando vazamento visual$\to$\'{a}udio). O \textbf{KP-Verify} cruza velocidade da cabe\c{c}a/bochechas com a \emph{pros\'{o}dia} (ritmo da voz); em v\'{i}deos mudos, substitui o som pelo vetor aprendido \textbf{Silent-Prior}. Lavagem sim\'{e}trica e pseudo-falsos auto-misturados de v\'{i}deos reais (\textbf{SBV}) evitam atalhos; o \textbf{calibrador conformal} fixa um \'{u}nico limiar no quantil de $95\%$ de v\'{i}deos reais de valida\c{c}\~{a}o ($\text{FAR}\le 5\%$).
+\end{enumerate}
+
+\section{Estado Atual dos Resultados (GPU RTX 5090)}
+Na Tabela~\ref{tab:res}: \textbf{AUROC} \'{e} a chance de um falso receber nota maior que um real ($50\%$ acaso, $100\%$ perfeito); \textbf{EER} \'{e} o ponto em que falsos alarmes igualam fraudes perdidas; \textbf{mIoU} \'{e} a sobreposi\c{c}\~{a}o da m\'{a}scara; \textbf{AV-mAP} \'{e} a precis\~{a}o temporal nativa dos intervalos; \textbf{X-AUC} e $W_1$ medem estabilidade entre dom\'{i}nios/compress\~{o}es; e \textbf{zero-shot} indica geradores ou falantes nunca vistos no treino.
+
+\begin{table}[h]
+\centering
+\vspace{-4pt}
+\caption{\textbf{Panorama Atual Verificado} (RTX 5090, precis\~{a}o mista BF16 de 16 bits).}
+\label{tab:res}
+\vspace{-3pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Avalia\c{c}\~{a}o / Cen\'{a}rio} & \textbf{Resultados Verificados do HoST-MoE} \\
+\midrule
+\textbf{Custo / Velocidade} & $21{,}3$M ($3{,}3\%$) trein\'{a}veis; $13{,}8\text{--}18{,}9$\,GB mem.\ v\'{i}deo; \textbf{$240\text{--}318$\,ms/clipe}. \\
+\textbf{Provas Controladas} & SHDC corta polariza\c{c}\~{a}o $W_1$ em \textbf{$28{,}8\times$} ($99{,}1\%$ X-AUC); MN-Stem \textbf{$100\%$} (\emph{vs.}\ $45{,}7\%$ RGB). \\
+\textbf{FF++ $\to$ 5 Bases} & \textbf{DINOv3:} \textbf{$97{,}23\%$} FF++ ($48{,}8\%$ mIoU), \textbf{$80{,}25\%$} FaceShifter ($+10{,}1$\,pts vs.\ base), \\
+\emph{(limiar \'{u}nico, zero-shot)} & $73{,}92\%$ acur\'{a}cia global; \textbf{Strict-SHDC:} \textbf{$40{,}48\%$} mIoU \emph{zero-shot} no FaceShifter. \\
+\textbf{DF40 (14 geradores)} & \textbf{CLIP:} \textbf{$91{,}34\%$} AUROC m\'{e}dio a \textbf{$5{,}0\%$} FAR (HeyGen $96{,}7\%$, FSGAN $97{,}4\%$); \\
+\emph{(600 clipes, zero-shot)} & \textbf{DINOv3} lidera trocas geom\'{e}tricas (InSwapper \textbf{$95{,}5\%$}, BlendFace \textbf{$93{,}4\%$}, FAR $2{,}5\%$). \\
+\textbf{TalkingHeadBench} & \textbf{CLIP:} \textbf{$78{,}99\%$} nos 6 geradores de difus\~{a}o ($4{,}2\%$ FAR); no \textbf{DINOv3}, ativar \\
+\emph{(720 clipes, zero-shot)} & \textbf{Strict-SHDC} recupera \textbf{$+18{,}91$\,pts} ($46{,}4\%\to 65{,}3\%$, $1{,}7\%$ FAR) sob desvio severo. \\
+\textbf{LAV-DF Audiovisual} & \textbf{$98{,}77\%$} AUROC ($3{,}08\%$ EER), \textbf{$88{,}02\%$} AV-mAP ($+4{,}1$\,pts V-mAP via KP-Verify), \\
+\emph{(zero locutores comuns)} & s\'{o} \textbf{$3{,}5\%$} de vazamento, \textbf{$97{,}36\%$} X-AUC degradado ($W_1{=}1{,}18\%$) e $98{,}8\%$ mudo. \\
+\textbf{Fronteira 2025--2026} & \textbf{F5-TTS} (voz \emph{flow-matching}): \textbf{$92{,}48\%$} Audio AUC ($+6{,}3$\,pts KP-Verify, $0\%$ vazam.); \\
+\emph{(100\% zero-shot)} & \textbf{LatentSync-1.6} (difus\~{a}o $512$\,px): \textbf{$85{,}68\%$} clipe cheio / $69{,}1\%$ corte $1{,}1$\,s (CLIP). \\
+\bottomrule
+\end{tabular}%
+}
+\vspace{-4pt}
+\end{table}
+
+\section{Limita\c{c}\~{o}es e Estado Atual (Fase v3)}
+N\~{a}o substitui detectores de v\'{i}deos $100\%$ T2V (sem hospedeiro real), perde sinal sob compress\~{a}o extrema ($<240$p) e exige calibrar cada trilha em $2{,}5\%$ (\emph{Bonferroni}) para manter o FAR conjunto em $5\%$. O teste de 2025 exp\^{o}s duas lacunas honestas: queda da localiza\c{c}\~{a}o em cortes de $1{,}1$\,s ($12{,}8\%$ AV-mAP) e alta do FAR fora de dom\'{i}nio ($12\text{--}40\%$). Para fech\'{a}-las sem vazar geradores de teste, a \textbf{Fase v3} j\'{a} preparou dados autossint\'{e}ticos com compressor latente de difus\~{a}o recolado em quadro/rosto/boca (\emph{Diff-SBV}, $4.080$ clipes multic\^{a}mera) e ress\'{i}ntese neural de voz (\emph{Vocos-SBV}, $3.000$ clipes), prev\^{e} \textbf{fus\~{a}o CLIP + DINOv3} calibrada em m\'{u}ltiplas c\^{a}meras e conta com vitrine interativa de $30$ pares reais \emph{vs.}\ manipulados.
+
+\end{document}

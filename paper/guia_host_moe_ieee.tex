@@ -1,0 +1,395 @@
+\documentclass[journal]{IEEEtran}
+
+\usepackage[portuguese]{babel}
+\usepackage[T1]{fontenc}
+\usepackage{mathptmx}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{microtype}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,calc}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage[hidelinks]{hyperref}
+
+\renewcommand{\IEEEkeywordsname}{Palavras-chave}
+\setlist[itemize]{leftmargin=1.1em,itemsep=1pt,topsep=2pt,parsep=0pt}
+\setlist[enumerate]{leftmargin=1.25em,itemsep=1pt,topsep=2pt,parsep=0pt}
+
+\definecolor{hostblue}{RGB}{24,86,148}
+\definecolor{forgered}{RGB}{182,42,42}
+\definecolor{stemteal}{RGB}{18,124,108}
+\definecolor{moepurple}{RGB}{102,58,150}
+\definecolor{shdcgold}{RGB}{188,120,12}
+\definecolor{softgray}{RGB}{245,246,248}
+
+\markboth{Artigo Expositivo --- Estado Atual da Pesquisa HoST-MoE (2026)}{A L\'{o}gica Causal do HoST-MoE: Da Entrada \`{a} Fronteira Atual}
+
+\begin{document}
+
+\title{Entendendo a L\'{o}gica do HoST-MoE: Como Cada Bloco Conecta Causa e Efeito para Detectar e Localizar Manipula\c{c}\~{o}es em V\'{i}deos Reais}
+
+\author{Lucas Brand\~{a}o%
+\thanks{Artigo expositivo no formato IEEE estruturado em narrativa causal (problema $\rightarrow$ mecanismo $\rightarrow$ evid\^{e}ncia $\rightarrow$ pr\'{o}xima fronteira) para compreens\~{a}o concreta do \textbf{HoST-MoE} em seu estado atual de pesquisa (2026).}}
+
+\maketitle
+
+\begin{abstract}
+Quando uma grava\c{c}\~{a}o real sofre uma edi\c{c}\~{a}o cir\'{u}rgica por intelig\^{e}ncia artificial (IA) --- como redublar uma palavra, trocar um rosto ou apagar um objeto --- detectores comuns falham porque julgam cada trecho isoladamente, memorizando defeitos de geradores espec\'{i}ficos. Este artigo explica, em cadeia l\'{o}gica de causa e efeito, como o \textbf{HoST-MoE} (\emph{Mistura de Especialistas Espa\c{c}o-Temporal Diferencial pelo Hospedeiro}) resolve o problema de ponta a ponta. Acompanhando um \'{u}nico v\'{i}deo de entrevista da entrada \`{a} decis\~{a}o final, mostramos \emph{por que} cada m\'{o}dulo existe e \emph{o que} entrega ao seguinte: ru\'{i}do e movimento alimentam especialistas separados; o fundo intacto do pr\'{o}prio v\'{i}deo cancela a compress\~{a}o; e a cabe\c{c}a verifica a voz sem contaminar o \'{a}udio. Por fim, conectamos cada experimento atual na GPU RTX 5090 a um elo dessa cadeia --- at\'{e} geradores de 2025--2026 e a Fase v3 em andamento.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Forense audiovisual, manipula\c{c}\~{a}o de v\'{i}deo por IA, localiza\c{c}\~{a}o espa\c{c}o-temporal, arquitetura diferencial pelo hospedeiro, calibra\c{c}\~{a}o entre dom\'{i}nios.
+\end{IEEEkeywords}
+
+% =========================================================================
+\section{O Ponto de Partida: Por Que Detectores Comuns Quebram em um V\'{i}deo Real Editado?}
+% =========================================================================
+
+\IEEEPARstart{I}{magine} uma situa\c{c}\~{a}o concreta que guiar\'{a} todo este artigo: uma grava\c{c}\~{a}o aut\^{e}ntica de entrevista com \textbf{$4{,}0$ segundos}, filmada por uma c\^{a}mera real. Entre os instantes $1{,}40$\,s e $2{,}00$\,s, um atacante substituiu a palavra ``sim'' por ``n\~{a}o'', clonando a voz do entrevistado e reanimando apenas os l\'{a}bios e o queixo com um modelo de difus\~{a}o (uma rede neural que constr\'{o}i imagens removendo ru\'{i}do passo a passo). Depois disso, o arquivo circulou em um aplicativo de mensagens, sofrendo recompress\~{a}o no padr\~{a}o (\emph{codec}) H.264.
+
+Esse cen\'{a}rio \'{e} fundamentalmente diferente de um v\'{i}deo $100\%$ sint\'{e}tico gerado por texto (\emph{Text-to-Video}, T2V), no qual nenhum pixel passou por uma lente real. Em uma \textbf{manipula\c{c}\~{a}o de v\'{i}deo real} --- categoria que abrange oito fam\'{i}lias modernas: troca de rosto (\emph{face swap}), reencena\c{c}\~{a}o facial (\emph{reenactment}), sincroniza\c{c}\~{a}o labial por difus\~{a}o, edi\c{c}\~{a}o localizada de cena, remo\c{c}\~{a}o de objetos (\emph{inpainting}), lavagem por filtros de restaura\c{c}\~{a}o neural (\emph{laundering}), cortes esparsos de voz e recompress\~{a}o de redes sociais --- a fraude \'{e} cir\'{u}rgica.
+
+\subsection{Quatro Falhas em Cadeia dos M\'{e}todos Anteriores}
+Quando tentamos passar essa entrevista (ou um v\'{i}deo com um objeto apagado) por detectores anteriores, quatro falhas acontecem por motivos f\'{i}sicos bem definidos:
+\begin{enumerate}
+    \item \textbf{Porque pistas espaciais e temporais competem entre si:} Uma troca de rosto deixa costuras \emph{dentro de um mesmo quadro}, enquanto uma reencena\c{c}\~{a}o deixa microtremores \emph{entre quadros seguidos}. Quando um detector adapta uma \'{u}nica rede para tudo, os dois tipos de sinal puxam os mesmos pesos em dire\c{c}\~{o}es opostas --- por isso o desempenho cai $15\text{--}20\%$ ao passar de troca facial para reencena\c{c}\~{a}o~\cite{yan2025effort,moste2026}.
+    \item \textbf{Porque redes sem\^{a}nticas ignoram o ru\'{i}do do sensor:} Grandes modelos multimodais de linguagem (\emph{MLLMs}, redes de bilh\~{o}es de par\^{a}metros que ``olham'' e descrevem cenas) levam ${\sim}16$\,s por clipe e acertam s\'{o} $13{,}5\%$ da \'{a}rea (\emph{mIoU}) em remo\c{c}\~{a}o de objetos~\cite{kang2026manividlens}. O motivo \'{e} simples: quando um objeto \'{e} apagado de uma parede, a parede parece semanticamente normal; a \'{u}nica pista restante \'{e} o desaparecimento do gr\~{a}o microsc\'{o}pico da c\^{a}mera e o borr\~{a}o artificial no movimento.
+    \item \textbf{Porque a compress\~{a}o desloca a r\'{e}gua de notas:} Ao passar pelo H.264 ou por um filtro de nitidez, o brilho, o contraste e as estat\'{i}sticas de \emph{todos} os pixels mudam de faixa~\cite{nguyen2026whenaucmisleads,cheng2026midffd}. Como o detector compara o v\'{i}deo contra um padr\~{a}o fixo do treino, suas notas inteiras escorregam --- e, sob um \'{u}nico limiar de decis\~{a}o em produ\c{c}\~{a}o, a taxa de falsos alarmes (\emph{FAR}) sobre v\'{i}deos reais ultrapassa $25\%$.
+    \item \textbf{Porque misturar som e imagem cedo demais cria contamina\c{c}\~{a}o:} Se um modelo junta \'{a}udio e v\'{i}deo em uma mesma representa\c{c}\~{a}o antes de julgar cada trilha, uma fraude exclusiva na voz faz a rede acusar a imagem de falsa (vazamento entre trilhas, ou \emph{cross-track bleed}, de $12\text{--}15\%$~\cite{huang2026avfable}); e, se o v\'{i}deo vier sem som, o sistema quebra.
+\end{enumerate}
+
+\subsection{A Virada de Chave: Usar o Pr\'{o}prio V\'{i}deo como R\'{e}gua}
+Observe que as quatro falhas t\^{e}m uma raiz comum: os detectores antigos julgam cada trecho \emph{isoladamente}. Mas, na nossa entrevista de $4{,}0$\,s, a parede ao fundo, a roupa, os ombros, a testa e os outros $3{,}4$\,s de fala \textbf{permanecem intactos} --- e sofreram exatamente a mesma c\^{a}mera e o mesmo H.264! Essa propriedade f\'{i}sica chama-se \textbf{Invariante do Hospedeiro}. Em vez de perguntar ``este peda\c{c}o parece com os falsos do meu treino?'', o HoST-MoE usa as partes intactas do pr\'{o}prio clipe como r\'{e}gua interna e pergunta: \emph{``quais pixels e quais segundos destoam fisicamente do restante deste mesmo v\'{i}deo?''}
+
+% =========================================================================
+% FIGURE 1: CAUSAL 6-STEP PIPELINE DIAGRAM
+% =========================================================================
+\begin{figure*}[t]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+    font=\scriptsize\sffamily,
+    box/.style={draw, rounded corners=3pt, align=center, minimum height=0.86cm, inner sep=4pt, line width=0.68pt},
+    inb/.style={box, fill=softgray, draw=black!55},
+    stemb/.style={box, fill=stemteal!12, draw=stemteal!85},
+    vitb/.style={box, fill=hostblue!11, draw=hostblue!85},
+    moeb/.style={box, fill=moepurple!12, draw=moepurple!85},
+    shdcb/.style={box, fill=shdcgold!14, draw=shdcgold!90},
+    outb/.style={box, fill=forgered!10, draw=forgered!80},
+    arr/.style={-{Stealth[length=2mm,width=1.45mm]}, line width=0.7pt, draw=black!80},
+    darr/.style={-{Stealth[length=2mm,width=1.45mm]}, line width=0.7pt, dashed, draw=black!60}
+]
+    % Step 1: Concrete Inputs
+    \node[inb, minimum width=2.8cm] (vid) {\textbf{Passo 1: Entrada Visual}\\16 quadros RGB ($2\times$ rosto)\\$16{\times}3{\times}384{\times}384$ (2--4\,s)};
+    \node[inb, minimum width=2.8cm, below=1.22cm of vid] (aud) {\textbf{Passo 1: \'{A}udio (opc.)}\\Vetor mono 16\,kHz\\ou aviso ``mudo'' ($m_{\text{aud}}{=}0$)};
+
+    % Step 2: Dual Perception
+    \node[stemb, right=0.55cm of vid, yshift=0.64cm, minimum width=3.15cm] (mn) {\textbf{Passo 2B: MN-Stem ($<2$\,ms)}\\Bayar zero-DC ($5{\times}5$) + 9 SRM\\+ Movimento local ($1/4$ res.)};
+    \node[vitb, right=0.55cm of vid, yshift=-0.52cm, minimum width=3.15cm] (vit) {\textbf{Passo 2A/3A: ViT Congelado}\\CLIP-L/14 ou DINOv3-L/16\\Patches $16{\times}16 \rightarrow$ tokens $1024$-D\\+ \textbf{SVD-LoRA Ortogonal}};
+    \node[vitb, right=0.55cm of aud, minimum width=3.15cm] (wav) {\textbf{Passo 4B: WavLM Congelado}\\Vetores de fala a cada $0{,}25$\,s\\(base ac\'{u}stica limpa)};
+
+    % Step 3B: Tri-STMoE
+    \node[moeb, right=0.55cm of vit, yshift=0.35cm, minimum width=3.22cm, minimum height=1.65cm] (moe) {\textbf{Passo 3B: Tri-STMoE}\\$\bullet$ \textbf{Grupo $\mathcal{S}$:} Espacial (costuras)\\$\bullet$ \textbf{Grupo $\mathcal{T}$:} Temporal (RoPE)\\$\bullet$ \textbf{Grupo $\mathcal{R}$:} Residual (MN-Stem)\\{\tiny Roteador top-2 por vi\'{e}s (sem perda aux.)}};
+
+    % Step 4 & 5: SHDC + KP-Verify
+    \node[shdcb, right=0.55cm of moe, minimum width=3.1cm, minimum height=1.48cm] (vshdc) {\textbf{Passo 4A: SHDC Visual}\\Mediana (50\%) $\rightarrow$ fundo $(\boldsymbol{\mu},\boldsymbol{\sigma})$\\Res\'{i}duo Z n\~{a}o linear\\(cancela H.264/filtros)};
+    \node[shdcb, right=0.55cm of wav, minimum width=2.8cm] (ashdc) {\textbf{Passo 4B: SHDC \'{A}udio}\\Segundos limpos calibram\\a palavra clonada};
+    \node[moeb, below=0.22cm of vshdc, minimum width=3.1cm, minimum height=0.76cm] (kp) {\textbf{Passo 5: KP-Verify}\\Veloc.\ cabe\c{c}a $\leftrightarrow$ Pros\'{o}dia\\(ou \emph{Silent-Prior} se mudo)};
+
+    % Step 6: Outputs
+    \node[outb, right=0.64cm of vshdc, yshift=0.72cm, minimum width=3.55cm] (mask) {\textbf{Passo 6: M\'{a}scara Pixel a Pixel}\\Mapa $\hat{\mathbf{M}}\in[0,1]^{T\times H\times W}$ (boca/objeto)};
+    \node[outb, right=0.64cm of vshdc, yshift=-0.22cm, minimum width=3.55cm] (vpyr) {\textbf{Passo 6: Pir\^{a}mide Visual $\mathcal{D}_v$}\\Nota visual + intervalos $[s^v, e^v]$};
+    \node[outb, right=0.64cm of kp, yshift=-0.46cm, minimum width=3.55cm] (apyr) {\textbf{Passo 6: Pir\^{a}mide \'{A}udio $\mathcal{D}_a$}\\Nota ac\'{u}stica + $[s^a, e^a]$ (isolada)};
+    \node[shdcb, below=0.22cm of apyr, minimum width=3.55cm, minimum height=0.76cm] (cal) {\textbf{Passo 6: Calibrador Conformal}\\Prob.\ $\hat{p}$ (FAR $\le 5\%$) + 4 classes};
+
+    % Arrows
+    \draw[arr] (vid.east) -- ++(0.20,0) |- (mn.west);
+    \draw[arr] (vid.east) -- ++(0.20,0) |- (vit.west);
+    \draw[arr] (aud.east) -- (wav.west);
+    \draw[arr] (vit.east) -- (moe.west |- vit.east);
+    \draw[arr] (mn.east) -- ++(0.25,0) |- ([yshift=0.18cm]moe.north) node[pos=0.65, above, font=\tiny\sffamily] {Grade residual $\mathbf{R}^{\text{MN}}$} -- (moe.north);
+    \draw[darr] (mn.north) -- ++(0,0.28) -| node[pos=0.24, above, font=\tiny\sffamily] {Atalho de bordas ($1/4$ res.) guardado para a m\'{a}scara} (mask.north);
+    \draw[arr] (moe.east) -- (vshdc.west);
+    \draw[arr] (wav.east) -- (ashdc.west);
+    \draw[arr] (vshdc.south) -- (kp.north);
+    \draw[darr] (ashdc.east) -| (kp.south);
+    \draw[arr] (ashdc.east) -- ++(0.28,0) |- (apyr.west);
+    \draw[arr] (vshdc.east) -- ++(0.22,0) |- (mask.west);
+    \draw[arr] (vshdc.east) -- ++(0.22,0) |- (vpyr.west);
+    \draw[arr] (kp.east) -- ++(0.18,0) |- (vpyr.south west);
+    \draw[arr] (vpyr.east) -- ([xshift=0.26cm]cal.east |- vpyr.east) |- (cal.east);
+    \draw[arr] (apyr.south) -- (cal.north);
+\end{tikzpicture}%
+}
+\vspace{-4pt}
+\caption{\textbf{Cadeia causal do HoST-MoE em seis passos.} Cada bloco recebe exatamente a sa\'{i}da do anterior para resolver um gargalo espec\'{i}fico: o \textbf{Passo 2} extrai significado e ru\'{i}do/movimento em paralelo; o \textbf{Passo 3} adapta e separa pistas espaciais, temporais e residuais sem conflito; o \textbf{Passo 4} usa o fundo e os segundos limpos do pr\'{o}prio clipe para cancelar a compress\~{a}o; o \textbf{Passo 5} verifica a coer\^{e}ncia cabe\c{c}a$\leftrightarrow$voz sem contaminar a pir\^{a}mide de \'{a}udio; e o \textbf{Passo 6} produz m\'{a}scara, intervalos separados e probabilidade calibrada em uma \'{u}nica passada ($240\text{--}318$\,ms).}
+\label{fig:pipeline}
+\vspace{-4pt}
+\end{figure*}
+
+% =========================================================================
+\section{A Jornada de um Clipe por Dentro do HoST-MoE: Passo a Passo Causal}
+% =========================================================================
+
+Para entender como as pe\c{c}as se encaixam (Fig.~\ref{fig:pipeline}), vamos acompanhar a nossa entrevista de $4{,}0$\,s atravessando o sistema em seis passos encadeados --- cada um motivado diretamente pelo limite do passo anterior.
+
+\subsection{Passo 1: O Que Entra (e Por Que o Recorte Precisa Ser Amplo)}
+O v\'{i}deo entra convertido em dois objetos num\'{e}ricos concretos:
+\begin{itemize}
+    \item \textbf{Bloco visual (tensor $\mathbf{V}$):} Um \emph{tensor} \'{e} uma tabela multidimensional de n\'{u}meros. Aqui, $\mathbf{V}$ tem formato $16 \times 3 \times 384 \times 384$: uma pilha de $T=16$ quadros coloridos (3 canais RGB: vermelho, verde e azul) retirados ao longo de $2\text{ a }4$\,s (ou $256^2$ em testes leves e $448^2$ no refinamento de bordas). \emph{Detalhe causal crucial:} em v\'{i}deos faciais, o recorte n\~{a}o fecha s\'{o} no rosto; ele abre uma margem de $2{,}0\times$ ao redor da face \textbf{porque} o Passo 4 precisar\'{a} enxergar pesco\c{c}o, ombros e parede para construir a r\'{e}gua do hospedeiro.
+    \item \textbf{Forma de onda de \'{a}udio ($\mathbf{a}$, opcional):} Um vetor mono a $16\,\text{kHz}$ ($16.000$ medi\c{c}\~{o}es de som por segundo, ou $64.000$ n\'{u}meros em $4$\,s), acompanhado de um aviso bin\'{a}rio $m_{\text{aud}} \in \{0,1\}$ que diz ao Passo 5 se o v\'{i}deo \'{e} mudo.
+\end{itemize}
+
+\subsection{Passo 2: Por Que Precisamos de Dois Olhos em Paralelo (ViT + MN-Stem)}
+Assim que os $16$ quadros entram, eles se dividem em dois caminhos paralelos, porque nenhum deles basta sozinho.
+
+\textbf{Caminho 2A (O olho sem\^{a}ntico):} Os quadros passam por um \emph{Vision Transformer} (\emph{ViT}) pr\'{e}-treinado e congelado --- na pesquisa atual, testado com dois \emph{backbones} (redes-base): \textbf{CLIP-ViT-L/14} (treinado alinhando imagens e legendas) e \textbf{Meta DINOv3-ViT-L/16} (autossupervisionado em milh\~{o}es de imagens)~\cite{simeoni2025dinov3}. Concretamente, um ViT de grade $16\times 16$ fatia cada quadro de $384\times 384$ em $24\times 24 = 576$ pequenos quadrados (\emph{patches}) e transforma cada quadrado em um vetor de $1.024$ n\'{u}meros (\emph{token}). Nos $16$ quadros, o v\'{i}deo vira $16 \times 576 = 9.216$ tokens que entendem olhos, boca, ilumina\c{c}\~{a}o e cen\'{a}rio.
+
+\textbf{Por que o Caminho 2A n\~{a}o basta?} Porque redes como CLIP e DINOv3 foram treinadas para \emph{ignorar} o ru\'{i}do da c\^{a}mera. Toda c\^{a}mera real grava em cada pixel um gr\~{a}o invis\'{i}vel gerado pelo circuito de imagem (\emph{ISP}) e pelas imperfei\c{c}\~{o}es do sensor (\emph{PRNU}). Se uma IA apaga um objeto com a cor exata da parede, os tokens do ViT veem ``parede normal''.
+
+\textbf{Caminho 2B (O olho forense --- MN-Stem, $<2$\,ms):} Para recuperar o que o ViT descarta, os mesmos $16$ quadros atravessam em paralelo dois extratores ultraleves:
+\begin{itemize}
+    \item \emph{Filtros de ru\'{i}do com soma zero (zero-DC):} Doze filtros convolucionais $5\times 5$ trein\'{a}veis (\emph{Bayar}~\cite{bayar2018constrained}) e nove filtros passa-alta fixos (\emph{SRM}~\cite{fridrich2012rich}). Uma \emph{convolu\c{c}\~{a}o} faz uma m\'{e}dia ponderada dos $25$ pixels de uma janela; a regra \emph{zero-DC} trava o centro em $-1$ e obriga os $24$ vizinhos a somarem $+1$. Na pr\'{a}tica, o filtro prev\^{e} o pixel pela vizinhan\c{c}a e subtrai o valor real: qualquer cor lisa vira zero, sobrando apenas o gr\~{a}o do sensor e marcas de s\'{i}ntese.
+    \item \emph{Volume de custo de movimento local:} Em vez de rodar uma rede lenta de fluxo \'{o}ptico (que calcula o deslocamento de cada pixel), o ramo reduz os quadros a $1/4$ da resolu\c{c}\~{a}o e compara cada ponto com seus $5\times 5 = 25$ vizinhos no quadro anterior e no seguinte. Disso saem o \emph{erro de reconstru\c{c}\~{a}o} (desencaixe temporal) e a \emph{entropia de correla\c{c}\~{a}o} (indecis\~{a}o t\'{i}pica de borr\~{a}o em objetos apagados).
+\end{itemize}
+\textbf{O que o Passo 2 entrega ao Passo 3:} Agora temos duas grades perfeitamente alinhadas nas $9.216$ posi\c{c}\~{o}es --- os tokens visuais do ViT e a grade residual $\mathbf{R}^{\text{MN}}$ de ru\'{i}do/movimento --- al\'{e}m de um mapa fino de bordas em $1/4$ da resolu\c{c}\~{a}o que fica guardado para ajudar a desenhar a m\'{a}scara l\'{a} no Passo 6.
+
+\subsection{Passo 3: Adaptar Sem Decorar e Separar Pistas Conflitantes (SVD-LoRA + Tri-STMoE)}
+Com os dados do Passo 2 em m\~{a}os, surgem dois problemas imediatos. Primeiro: o ViT congelado ainda n\~{a}o sabe procurar fraudes, mas descongelar seus $600+$ milh\~{o}es de par\^{a}metros o faria decorar os rostos do treino. Segundo: mesmo que aprenda pistas forenses, costuras espaciais, tremores temporais e pistas de ru\'{i}do do MN-Stem brigam entre si se usarem o mesmo caminho. O Passo 3 resolve ambos em sequ\^{e}ncia, treinando apenas \textbf{$21{,}3$M de $641{,}1$M par\^{a}metros ($3{,}32\%$)}:
+
+\textbf{Etapa 3A (SVD-LoRA Ortogonal):} Em \emph{LoRA} (\emph{Low-Rank Adaptation}), em vez de alterar uma grande matriz de pesos $\mathbf{W}_0$, soma-se uma corre\c{c}\~{a}o estreita $\mathbf{B}\mathbf{A}$ (posto $r=16$). Inspirado no \emph{Effort}~\cite{yan2025effort}, o HoST-MoE primeiro aplica a \emph{Decomposi\c{c}\~{a}o em Valores Singulares} (\emph{SVD}) em $\mathbf{W}_0$, separando suas dire\c{c}\~{o}es mais fortes --- o \emph{subespa\c{c}o sem\^{a}ntico principal} ($\mathbf{U}_k, \mathbf{V}_k$, que reconhece rostos e objetos) --- das dire\c{c}\~{o}es pouco usadas. Em seguida, projeta a corre\c{c}\~{a}o para ser \textbf{perpendicular (ortogonal)} ao subespa\c{c}o principal:
+\begin{equation}
+    \Delta\mathbf{W}_\perp = (\mathbf{I} - \mathbf{U}_k\mathbf{U}_k^\top)\,\mathbf{B}\mathbf{A}\,(\mathbf{I} - \mathbf{V}_k\mathbf{V}_k^\top).
+\end{equation}
+\emph{Efeito pr\'{a}tico:} o conhecimento geral do ViT fica matematicamente intocado enquanto a adapta\c{c}\~{a}o aprende s\'{o} sinais forenses transfer\'{i}veis --- e, na infer\^{e}ncia, $\Delta\mathbf{W}_\perp$ soma-se a $\mathbf{W}_0$ com \textbf{$0$\,ms} de atraso.
+
+\textbf{Etapa 3B (Tri-STMoE):} Em seis camadas distribu\'{i}das pelo ViT, os tokens entram em um gargalo leve ($128$ dimens\~{o}es) e s\~{a}o divididos por tr\^{e}s grupos paralelos de especialistas (\emph{Mixture of Experts}, MoE, com $4$ redes cada, ativando as $2$ melhores --- \emph{top-2} --- por token):
+\begin{itemize}
+    \item \textbf{Grupo Espacial ($\mathcal{S}$):} Compara patches \emph{no mesmo quadro} para flagrar costuras de recorte e luz incompat\'{i}vel.
+    \item \textbf{Grupo Temporal ($\mathcal{T}$):} Compara o mesmo ponto ao longo dos $16$ quadros com \emph{RoPE} (rota\c{c}\~{o}es vetoriais que codificam dist\^{a}ncia no tempo) para flagrar microtremores de reencena\c{c}\~{a}o.
+    \item \textbf{Grupo Residual ($\mathcal{R}$):} Faz \emph{aten\c{c}\~{a}o cruzada} ligando os tokens do ViT \`{a} grade $\mathbf{R}^{\text{MN}}$ vinda do Passo 2B, unindo objetos e bordas ao ru\'{i}do de c\^{a}mera e ao movimento local.
+\end{itemize}
+Para impedir que o roteador mande tudo para um \'{u}nico especialista sem inserir penalidades que estraguem o aprendizado forense, usa-se \textbf{balanceamento por vi\'{e}s sem perda auxiliar}~\cite{deepseek2024v3,moste2026}: um pequeno ajuste $b_e$ diminui se um especialista trabalhou demais no passo anterior e aumenta se trabalhou de menos.
+
+\textbf{O que o Passo 3 entrega ao Passo 4:} Tokens ricos em pistas espaciais, temporais e de ru\'{i}do --- por\'{e}m ainda vulner\'{a}veis a um problema fatal: \emph{todos eles carregam o deslocamento global causado pelo H.264 do aplicativo de mensagens}.
+
+\subsection{Passo 4: Cancelando a Compress\~{a}o com a Pr\'{o}pria Cena (SHDC)}
+Quando a entrevista passa pelo H.264 ou por um filtro de realce, cada canal $d$ de todos os $M$ tokens sofre uma \textbf{transforma\c{c}\~{a}o afim positiva}: $Z'_{m,d} = a_d Z_{m,d} + c_d$ ($a_d>0$). Por isso entra o \textbf{SHDC} (\emph{Self-Referential Host-Prototype Differential Conditioning}), em tr\^{e}s passos:
+\begin{enumerate}
+    \item \emph{Achar o fundo sem contamina\c{c}\~{a}o:} Cada canal \'{e} centralizado pela \textbf{mediana} dos tokens (n\~{a}o pela m\'{e}dia), dividida pelo desvio-padr\~{a}o. Com \emph{ponto de ruptura de $50\%$}, mesmo com quase metade do v\'{i}deo adulterada, a mediana aponta para o hospedeiro real; uma pequena rede estima o peso $\alpha_m \in (0,1)$ de cada token ser fundo intacto (parede, ombros, testa).
+    \item \emph{Medir cada patch como desvio do fundo:} Com os pesos $\tilde{\alpha}_m \propto \alpha_m^2$, calculam-se m\'{e}dia $\mu_{\text{host},d}$ e desvio $\sigma_{\text{host},d}$ do hospedeiro e mede-se cada token em desvios-padr\~{a}o (\emph{Z-score}):
+    \begin{equation}
+        \tilde{Z}^{\text{std}}_{m,d} = \frac{Z_{m,d} - \mu_{\text{host},d}}{\sigma_{\text{host},d}}.
+    \end{equation}
+    Como fundo e boca sofreram o mesmo $a_d$ e $c_d$ do H.264, $c_d$ subtrai-se e $a_d$ cancela-se: o resultado \'{e} matematicamente invariante \`{a} compress\~{a}o afim por canal.
+    \item \emph{Preservar a for\c{c}a da anomalia:} Normaliza\c{c}\~{a}o por token (\emph{LayerNorm}) apagaria a diferen\c{c}a entre um patch normal ($1\sigma$) e a boca adulterada ($6\sigma$), enquanto uma proje\c{c}\~{a}o linear centrada soma zero e trava o treino. Logo, o SHDC aplica uma rede n\~{a}o linear $\psi_{\text{MLP}}$ com ganho $\boldsymbol{\omega}$ e satura\c{c}\~{a}o suave:
+    \begin{equation}
+        \mathbf{H}^{\text{diff}}_m = 10\tanh\!\left(\frac{\boldsymbol{\omega}\odot\big(\tilde{\mathbf{Z}}^{\text{std}}_m + \psi_{\text{MLP}}(\tilde{\mathbf{Z}}^{\text{std}}_m)\big)}{10}\right).
+    \end{equation}
+\end{enumerate}
+Daqui nascem dois modos: \textbf{Strict-SHDC} (usa s\'{o} $\mathbf{H}^{\text{diff}}$ $\rightarrow$ invari\^{a}ncia exata e menor FAR sob desvio severo) e \textbf{Dual-Host-Norm} (soma $\mathbf{H}^{\text{diff}}$ a uma pista sem\^{a}ntica centrada em $\boldsymbol{\mu}_{\text{host}}$ $\rightarrow$ m\'{a}xima precis\~{a}o fina). Em paralelo (\textbf{Passo 4B}), o \'{a}udio de $16$\,kHz passa pelo \emph{WavLM-Large} congelado (vetores a cada $0{,}25$\,s) e por um \textbf{SHDC ac\'{u}stico}, onde os $3{,}4$\,s limpos calibram a palavra clonada contra ru\'{i}do e microfone.
+
+\subsection{Passo 5: Conferir Cabe\c{c}a vs.\ Voz Sem Contaminar o \'{A}udio (KP-Verify)}
+Mesmo ap\'{o}s o Passo 4, difusores labiais modernos sincronizam bem os l\'{a}bios, mas deixam a cabe\c{c}a e as bochechas fora de compasso com a \emph{pros\'{o}dia} (ritmo, \^{e}nfase e pausas) da voz. Por isso, o \textbf{KP-Verify} mede a \emph{velocidade temporal} dos tokens visuais ($\Delta_t \mathbf{Z}^{\text{SHDC}}$) e consulta o \'{a}udio do Passo 4B. \textbf{Para eliminar o vazamento entre trilhas}, sua sa\'{i}da vai \emph{somente} para a cabe\c{c}a visual ($\mathcal{D}_v$), mantendo a cabe\c{c}a de \'{a}udio ($\mathcal{D}_a$) $100\%$ isolada. Se o v\'{i}deo for mudo ($m_{\text{aud}}=0$), o KP-Verify substitui o som por um vetor aprendido (\textbf{Silent-Prior} $\mathbf{e}_\emptyset$, treinado com $25\text{--}35\%$ de descarte de \'{a}udio) e segue est\'{a}vel.
+
+% =========================================================================
+% TABLE I: PLACED HERE SO IT FLOATS CLEANLY TO TOP OF PAGE 4
+% =========================================================================
+\begin{table*}[t]
+\centering
+\caption{\textbf{A Cadeia de Provas Experimentais Atuais do HoST-MoE} (GPU RTX 5090, precis\~{a}o mista BF16 de 16 bits). Cada linha testa um elo espec\'{i}fico da arquitetura; todos os cen\'{a}rios fora do treino s\~{a}o estritamente \emph{zero-shot} (sem ver aqueles geradores nem ajustar o limiar no teste).}
+\label{tab:current_state}
+\vspace{-2pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}llll@{}}
+\toprule
+\textbf{Elo Testado na Pesquisa} & \textbf{Pergunta Concreta / Cen\'{a}rio} & \textbf{Evid\^{e}ncia Medida no HoST-MoE} & \textbf{O Que Isso Conecta / Revela} \\
+\midrule
+\textbf{Elo 1: Custo e Provas} & Cabe em 1 GPU? SHDC, MoE e MN-Stem & $21{,}3$M ($3{,}32\%$) trein\'{a}veis; $18{,}9$/$13{,}8$\,GB VRAM; \textbf{$240\text{--}318$\,ms}; & $50\text{--}67\times$ mais r\'{a}pido que MLLM 7B; prova \\
+\emph{Controladas dos Mecanismos} & funcionam como a teoria prev\^{e}? & $W_1$ cai \textbf{$28{,}8\times$} ($99{,}1\%$ X-AUC); MoE $0{,}9996$; MN-Stem \textbf{$100\%$} & causal de cada bloco isolado (\emph{vs.}\ $45{,}7\%$ RGB). \\
+\midrule
+\textbf{Elo 2: V\'{i}deo Real e} & Treinado s\'{o} em FF++ (c23, 720 IDs), & \textbf{DINOv3 Dual-Norm:} \textbf{$97{,}23\%$} FF++ ($90{,}1\%$ X-AUC, $48{,}8\%$ mIoU), & $+10{,}06$\,pts sobre Effort-DINOv3 no in\'{e}dito \\
+\emph{Trade-off de SHDC/Backbone} & generaliza sob 1 limiar em 5 bases $\times$ & \textbf{$80{,}25\%$} FaceShifter, \textbf{$73{,}92\%$} MID-Acc ($2{,}0\%$ FP fundo); & FaceShifter; revela trade-off Dual-Norm (pico) \\
+\emph{(CLIP vs.\ DINOv3)} & 3 degrada\c{c}\~{o}es (1.200 clipes)? & \textbf{DINOv3 Strict-SHDC:} \textbf{$40{,}48\%$} FaceShifter mIoU ($+14{,}1$\,pts) & \emph{vs.}\ Strict-SHDC (menor FAR e melhor m\'{a}scara). \\
+\midrule
+\textbf{Elo 3: Geradores Modernos} & Funciona \emph{zero-shot} em 14 geradores & \textbf{DF40 (CLIP):} \textbf{$91{,}34\%$} AUROC a \textbf{$5{,}00\%$} FAR (HeyGen $96{,}7\%$, & \textbf{Complementaridade:} CLIP lidera difus\~{a}o e \\
+\emph{In\'{e}ditos (DF40 + THB)} & DF40 (600 clipes) e 6 fam\'{i}lias de & FSGAN $97{,}4\%$); \textbf{DINOv3:} InSwapper \textbf{$95{,}5\%$}, BlendFace $93{,}4\%$; & avatares, DINOv3 lidera trocas geom\'{e}tricas; \\
+\emph{(a partir s\'{o} de FF++ c23)} & difus\~{a}o TalkingHeadBench (720 clipes)? & \textbf{THB (CLIP):} \textbf{$78{,}99\%$} ($4{,}2\%$ FAR); \textbf{Strict-SHDC DINOv3:} \textbf{$+18{,}9$\,pts} & Strict-SHDC salva DINOv3 sob desvio extremo. \\
+\midrule
+\textbf{Elo 4: \'{A}udio + V\'{i}deo} & Em LAV-DF oficial (zero locutores em & \textbf{$98{,}77\%$} AUROC (\textbf{$3{,}08\%$} EER), V $99{,}3\%$ / A $100\%$, \textbf{$88{,}02\%$} AV-mAP, & Prova causal do KP-Verify: $+4{,}12$\,pts V-mAP e \\
+\emph{Pareado e Modo Mudo} & comum, cortes $0{,}6$\,s em $4$\,s, 4 quad.), & vazamento \textbf{$3{,}5\%$}; degradado: \textbf{$98{,}28\%$} AUC / \textbf{$97{,}36\%$} X-AUC & $-36\%$ vazamento; \emph{Silent-Prior} mant\'{e}m $98{,}8\%$ \\
+\emph{(LAV-DF Trilha 3)} & o KP-Verify ajuda sem gerar vazamento? & ($W_1{=}1{,}18\%$); modo mudo: $98{,}84\%$ V-AUC ($1{,}0\%$ FAR) & no sil\^{e}ncio sob degrada\c{c}\~{a}o audiovisual. \\
+\midrule
+\textbf{Elo 5: Fronteira 2025--2026} & Modelos treinados em 2019--2022 & \textbf{AV (2022) em F5-TTS:} \textbf{$92{,}48\%$} Audio AUC ($+6{,}32$\,pts KP), & F\'{i}sica cabe\c{c}a$\leftrightarrow$voz e SHDC+SBV transferem, \\
+\emph{(F5-TTS + LatentSync-1.6,} & enfrentam voz \emph{flow-matching} e & $88{,}0\%$ FF, \textbf{$0{,}0\%$} vazam.; \textbf{Visual CLIP em LatentSync:} \textbf{$85{,}68\%$} & mas exp\~{o}em \textbf{2 lacunas} ($12{,}8\%$ AV-mAP curto \\
+\emph{100\% zero-shot)} & difus\~{a}o labial 512\,px (125 clipes)? & clipe cheio / $69{,}12\%$ corte $1{,}1$\,s (\emph{vs.}\ $49{,}8\%$ s\'{o} Wav2Lip) & e FAR $12\text{--}40\%$) $\rightarrow$ motivam a \textbf{Fase v3}. \\
+\bottomrule
+\end{tabular}%
+}
+\vspace{-4pt}
+\end{table*}
+
+\subsection{Passo 6: Quatro Sa\'{i}das Concretas, Treino Sem Atalhos e Decis\~{a}o Calibrada}
+Por fim, as representa\c{c}\~{o}es prontas geram as quatro sa\'{i}das na entrevista de $4{,}0$\,s em \textbf{$240\text{--}318$\,ms}:
+\begin{enumerate}
+    \item \textbf{Intervalos separados:} Duas \emph{pir\^{a}mides temporais} ($\mathcal{D}_v$ e $\mathcal{D}_a$, escalas de $0{,}3$\,s a $3$\,s) prop\~{o}em in\'{i}cio e fim independentes --- no exemplo, $[1{,}38;\,2{,}02]$\,s no v\'{i}deo e $[1{,}41;\,1{,}99]$\,s no \'{a}udio.
+    \item \textbf{M\'{a}scara pixel a pixel ($\hat{\mathbf{M}}$):} Uma cabe\c{c}a 3D une os tokens diferenciais do Passo 4A ao mapa fino de bordas em $1/4$ da resolu\c{c}\~{a}o guardado no Passo 2B (MN-Stem), pintando exatamente a boca e o queixo entre $1{,}40$\,s e $2{,}00$\,s.
+    \item \textbf{Probabilidade calibrada ($\hat{p}$) e 4 classes:} No treino, compress\~{a}o e restaura\c{c}\~{a}o s\~{a}o aplicadas \emph{simetricamente} em reais e falsos, e v\'{i}deos reais geram pseudo-falsos auto-misturados (\textbf{SBV}, \emph{Self-Blended Video}) para ensinar inconsist\^{e}ncias locais sem depender de um gerador. Depois, o \textbf{Calibrador Conformal} mede as notas dos v\'{i}deos \emph{reais} de valida\c{c}\~{a}o e trava um limiar \'{u}nico no quantil de $95\%$ (ex.: $0{,}62$), gerando $\hat{p}$ (ex.: $94\%$, mirando $\text{FAR}\le 5\%$) e a atribui\c{c}\~{a}o (\emph{limpo}, \emph{s\'{o} visual}, \emph{s\'{o} \'{a}udio} ou \emph{ambos}).
+\end{enumerate}
+
+% =========================================================================
+\section{Como Medir Cada Elo: Traduzindo as M\'{e}tricas}
+% =========================================================================
+
+Cada m\'{e}trica da Tabela~\ref{tab:current_state} responde a uma pergunta sobre um elo:
+\begin{itemize}
+    \item \textbf{Separa falsos de reais?} \textbf{AUROC} (chance de um falso ter nota maior que um real: $50\%$ acaso, $100\%$ perfeito) e \textbf{EER} (ponto onde falsos alarmes igualam fraudes perdidas; menor \'{e} melhor).
+    \item \textbf{O SHDC impediu o H.264 de quebrar o limiar fixo?} \textbf{FAR} (reais acusados por erro; meta $\le 5\%$), \textbf{Cross-AUC} (reais de um dom\'{i}nio contra falsos de outro), \textbf{polariza\c{c}\~{a}o $W_1$} (deslocamento das notas reais entre dom\'{i}nios; $0$ \'{e} ideal) e \textbf{MID-Acc} (acur\'{a}cia em v\'{a}rios dom\'{i}nios sob um limiar congelado).
+    \item \textbf{A m\'{a}scara pintou a \'{a}rea certa?} \textbf{mIoU} ($\text{interse\c{c}\~{a}o}/\text{uni\~{a}o}$ espacial nos clipes falsos).
+    \item \textbf{Localizou os segundos sem vazamento?} \textbf{V-mAP} e \textbf{A-mAP} (precis\~{a}o temporal nativa de $30\%$ a $70\%$ em v\'{i}deo e \'{a}udio separados; \textbf{AV-mAP} \'{e} a m\'{e}dia) e \textbf{vazamento (\emph{bleed})} (alarme falso cruzado entre trilhas). \textbf{Zero-shot} significa testar em geradores ou falantes nunca vistos no treino.
+\end{itemize}
+
+% =========================================================================
+\section{A Hist\'{o}ria Experimental Atual: Testando Cada Elo em Sequ\^{e}ncia}
+% =========================================================================
+
+Em vez de resultados soltos, os experimentos executados em GPU NVIDIA RTX 5090 ($32$\,GB) seguem uma escada l\'{o}gica de cinco elos (Tabela~\ref{tab:current_state} e Fig.~\ref{fig:tiers}), onde cada descoberta guia o teste seguinte.
+
+\subsection{Elo 1: Custo Real e Provas Controladas dos Tr\^{e}s Mecanismos}
+Antes de treinar em grandes bases, verificou-se se a arquitetura cabe em uma \'{u}nica GPU e se cada hip\'{o}tese funciona de forma isolada. No perfilamento real em precis\~{a}o mista BF16 ($16$ bits, que corta mem\'{o}ria sem perder estabilidade), o modelo soma $641{,}1$M par\^{a}metros com s\'{o} \textbf{$21{,}3$M ($3{,}32\%$)} trein\'{a}veis, consome $18{,}87$\,GB ($384^2$) e $13{,}84$\,GB ($448^2$) de mem\'{o}ria de v\'{i}deo (VRAM) no treino e roda infer\^{e}ncia em \textbf{$240\text{--}318$\,ms/clipe} ($50\text{--}67\times$ mais r\'{a}pido que MLLMs de 7B).
+
+Nos testes controlados de causa e efeito: (1) sob tr\^{e}s dom\'{i}nios afins extremos, remover o SHDC derruba o Cross-AUC de \textbf{$99{,}05\%$} para $70{,}39\%$, explode a polariza\c{c}\~{a}o $W_1$ em \textbf{$28{,}8\times$} ($0{,}0095 \to 0{,}2734$) e eleva o FAR de \textbf{$4{,}67\%$} para $30{,}67\%$; (2) ligar o balanceamento por vi\'{e}s no MoE leva a entropia de carga de $0{,}785$ a \textbf{$0{,}9996$} em $50$ passos; e (3) em objetos apagados com a cor exata do fundo, a an\'{a}lise RGB cai ao acaso ($45{,}73\%$), enquanto o \textbf{MN-Stem} isola a falta de gr\~{a}o do sensor com \textbf{$100{,}0\%$} de AUROC por patch.
+
+\subsection{Elo 2: V\'{i}deos Reais, M\'{a}scaras e o Papel de Cada Backbone}
+Comprovados os mecanismos, o ramo visual foi treinado \emph{apenas} em \emph{FaceForensics++} (\emph{FF++}, compress\~{a}o c23, $2.880$ clipes de $720$ identidades, recorte $2{,}0\times$) e avaliado em \emph{zero-shot} sob limiar \'{u}nico congelado em cinco bases (\emph{FF++}, \emph{FaceShifter}, \emph{Celeb-DF-v2}, \emph{Google DFD} e \emph{TalkingHeadBench}) sob tr\^{e}s degrada\c{c}\~{o}es (original, H.264 pesado e restaurado).
+
+A compara\c{c}\~{a}o revelou duas rela\c{c}\~{o}es claras de causa e efeito:
+\begin{itemize}
+    \item \textbf{DINOv3-L/16 + Dual-Host-Norm + SBV eleva detec\c{c}\~{a}o e segmenta\c{c}\~{a}o:} Alcan\c{c}a \textbf{$97{,}23\%$} em FF++ ($90{,}12\%$ Cross-AUC, $48{,}82\%$ mIoU com s\'{o} $2{,}02\%$ de falso positivo em fundos reais), \textbf{$80{,}25\%$} no in\'{e}dito \emph{FaceShifter} (\textbf{$+10{,}06$\,pts} acima do \emph{Effort-DINOv3}, que n\~{a}o gera m\'{a}scaras) e a maior \emph{MID-Acc} global (\textbf{$73{,}92\%$}).
+    \item \textbf{Strict-SHDC protege sob mudan\c{c}a de dom\'{i}nio:} Ativ\'{a}-lo no \emph{DINOv3} faz a m\'{a}scara \emph{zero-shot} no \emph{FaceShifter} saltar para \textbf{$40{,}48\%$ mIoU} ($+14{,}11$\,pts sobre CLIP) com $1{,}95\%$ de FP no fundo, enquanto no \emph{CLIP} leva ao menor FAR ($6{,}33\%$ \emph{vs.}\ $8{,}83\%$ do \emph{Effort}).
+\end{itemize}
+
+\subsection{Elo 3: Generaliza\c{c}\~{a}o para Geradores Modernos In\'{e}ditos}
+O passo l\'{o}gico seguinte foi perguntar: \emph{esse mesmo modelo treinado s\'{o} em FF++ (2019) aguenta geradores comerciais e de difus\~{a}o modernos?}
+\begin{itemize}
+    \item \textbf{14 Geradores do DF40 ($600$ clipes):} O \emph{CLIP} obteve \textbf{$91{,}34\%$} de AUROC m\'{e}dio a exatos \textbf{$5{,}00\%$ de FAR}, passando de $86\%$ em todos os $14$ geradores (\emph{FSGAN} $97{,}38\%$, comercial \emph{HeyGen} $96{,}69\%$, \emph{FaceDancer} $95{,}50\%$). J\'{a} o \emph{DINOv3} superou o CLIP exatamente nas trocas faciais geom\'{e}tricas (\emph{InSwapper} \textbf{$95{,}53\%$}, \emph{BlendFace} \textbf{$93{,}44\%$}, \emph{SimSwap} \textbf{$91{,}09\%$}) com s\'{o} \textbf{$2{,}50\%$ de FAR} sob \emph{Strict-SHDC}. \textbf{Consequ\^{e}ncia direta:} descobriu-se que CLIP e DINOv3 cobrem pontos cegos um do outro.
+    \item \textbf{TalkingHeadBench Completo (6 fam\'{i}lias de difus\~{a}o, $720$ clipes):} O \emph{CLIP} manteve \textbf{$78{,}99\%$} a \textbf{$4{,}17\%$ de FAR} (\emph{EmoPortrait} $94{,}38\%$, \emph{AniPortrait-V} $80{,}55\%$, \emph{Hallo2} $78{,}54\%$, \emph{LivePortrait} $78{,}15\%$). No \emph{DINOv3}, o desvio extremo da difus\~{a}o de quadro inteiro derrubou o \emph{Dual-Host-Norm} para $46{,}40\%$ --- mas ativar o \textbf{Strict-SHDC} recuperou \textbf{$+18{,}91$\,pts} ($65{,}31\%$, com $1{,}67\%$ de FAR), confirmando na pr\'{a}tica o porqu\^{e} da Eq.~(2).
+\end{itemize}
+
+% =========================================================================
+% FIGURE 2: GENERALIZATION LADDER CHART
+% =========================================================================
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    ybar,
+    width=\columnwidth,
+    height=3.25cm,
+    bar width=9pt,
+    ylabel={\scriptsize AUROC Teste / Zero-Shot (\%)},
+    ymin=40, ymax=115,
+    ytick={40,60,80,100},
+    symbolic x coords={FF++,LAV-DF,DF40,THB-6,F5-TTS,LatSync},
+    xtick=data,
+    xticklabels={FF++\\[-2pt]{\tiny(DINOv3)},LAV-DF\\[-2pt]{\tiny(AV Full)},DF40\\[-2pt]{\tiny(14 Gen)},THB\\[-2pt]{\tiny(6 Gen)},F5-TTS\\[-2pt]{\tiny(2025 A)},LatSync\\[-2pt]{\tiny(2025 V)}},
+    x tick label style={align=center, font=\scriptsize},
+    y tick label style={font=\scriptsize},
+    ymajorgrids=true,
+    grid style={dashed, gray!35},
+    nodes near coords,
+    nodes near coords style={
+        font=\tiny\bfseries,
+        anchor=south,
+        /pgf/number format/fixed,
+        /pgf/number format/fixed zerofill,
+        /pgf/number format/precision=1,
+        /pgf/number format/use comma
+    },
+    every node near coord/.append style={yshift=1pt},
+    enlarge x limits=0.11,
+]
+\addplot[fill=hostblue!82, draw=hostblue!95!black] coordinates {
+    (FF++,97.2)
+    (LAV-DF,98.8)
+    (DF40,91.3)
+    (THB-6,79.0)
+    (F5-TTS,92.5)
+    (LatSync,85.7)
+};
+\end{axis}
+\end{tikzpicture}
+\vspace{-6pt}
+\caption{\textbf{Escada de generaliza\c{c}\~{a}o atual do HoST-MoE:} das bases em dom\'{i}nio (\emph{FF++} e \emph{LAV-DF}), passando por geradores modernos in\'{e}ditos (\emph{DF40} e \emph{THB}), at\'{e} a fronteira 2025--2026 (\emph{F5-TTS} e \emph{LatentSync-1.6} em clipe completo).}
+\label{fig:tiers}
+\vspace{-4pt}
+\end{figure}
+
+\subsection{Elo 4: Testando o \'{A}udio, o KP-Verify e o Modo Mudo (LAV-DF)}
+Em seguida, testou-se o Passo 5 em v\'{i}deos audiovisuais pareados (\emph{LAV-DF} oficial, zero locutores em comum, $4$ quadrantes \texttt{RR}/\texttt{FR}/\texttt{RF}/\texttt{FF} com cortes de $0{,}60$\,s em $4$\,s). O modelo completo atingiu \textbf{$98{,}77\%$ de AUROC} (\textbf{$3{,}08\%$ EER}), $99{,}27\%$ visual / $100{,}0\%$ \'{a}udio e \textbf{$88{,}02\%$ de AV-mAP nativo}.
+
+Para isolar o efeito causal do \emph{KP-Verify}, desligou-se apenas esse m\'{o}dulo: imediatamente a localiza\c{c}\~{a}o visual \emph{V-mAP} caiu $4{,}12$\,pts ($82{,}34\% \to 78{,}22\%$), o EER piorou $23\%$ e o vazamento visual em cortes s\'{o} de \'{a}udio (\texttt{RF}) subiu de \textbf{$3{,}5\%$} para $5{,}5\%$ (ainda muito abaixo dos $12\text{--}15\%$ da fus\~{a}o ing\^{e}nua). Sob degrada\c{c}\~{a}o simult\^{a}nea (H.264/ru\'{i}do + filtro telef\^{o}nico $3{,}6$\,kHz), o modelo completo segurou \textbf{$98{,}28\%$ AUROC}, \textbf{$86{,}63\%$ AV-mAP} e \textbf{$97{,}36\%$ Cross-AUC} ($W_1 = 1{,}18\%$). Por fim, desligando o som (\emph{Silent-Prior}), manteve \textbf{$98{,}84\%$} de AUROC visual com $1{,}0\%$ de FAR, provando a robustez no sil\^{e}ncio.
+
+\subsection{Elo 5: O Teste de Fogo de 2025--2026 e as Duas Lacunas Descobertas}
+Como \emph{FF++} e \emph{LAV-DF} usam geradores de 2019--2022, a pesquisa montou um teste de estresse aberto com ferramentas de 2025: clonagem de voz por \emph{flow-matching} (\emph{F5-TTS}, que transforma ru\'{i}do em fala por trajet\'{o}rias cont\'{i}nuas) e sincroniza\c{c}\~{a}o labial por difus\~{a}o em $512$\,px (\emph{LatentSync-1.6}) em $25$ locutores in\'{e}ditos ($100\%$ \emph{zero-shot}).
+
+O resultado confirmou os dois pilares centrais, mas tamb\'{e}m exp\^{o}s exatamente onde evoluir:
+\begin{itemize}
+    \item \textbf{O que transferiu:} O modelo audiovisual (de 2022) atingiu \textbf{$92{,}48\%$ no \'{a}udio} (\textbf{$+6{,}32$\,pts} via \emph{KP-Verify}), $88{,}0\%$ em \texttt{FF} e \textbf{$0{,}00\%$ de vazamento} --- provando que a f\'{i}sica cabe\c{c}a$\leftrightarrow$pros\'{o}dia atravessa gera\c{c}\~{o}es de IA. No visual, enquanto um detector treinado s\'{o} em \emph{Wav2Lip} antigo caiu ao acaso (${\sim}50\%$), o HoST-MoE (\emph{SHDC+SBV}) alcan\c{c}ou \textbf{$85{,}68\%$} em clipes cheios e \textbf{$69{,}12\%$} em cortes de $1{,}1$\,s.
+    \item \textbf{As duas lacunas reveladas:} Em cortes curtos ($1{,}1$\,s) de difus\~{a}o $512$\,px, a localiza\c{c}\~{a}o caiu para \textbf{$12{,}80\%$ AV-mAP}, e sem recalibra\c{c}\~{a}o o FAR subiu fora de dom\'{i}nio ($12\%$ AV; $28\text{--}40\%$ visual).
+\end{itemize}
+
+% =========================================================================
+\section{Das Lacunas \`{a} Fase Atual (v3) e Conclus\~{a}o}
+% =========================================================================
+
+\subsection{Limites Estruturais e Resposta da Fase v3 ao Elo 5}
+Tr\^{e}s limites s\~{a}o estruturais: v\'{i}deos $100\%$ T2V n\~{a}o t\^{e}m fundo real (pedindo detector de T2V em paralelo); compress\~{a}o extrema ($<240$p) apaga ru\'{i}do e microl\'{a}bios; e em modo duplo divide-se $5\%$ em $2{,}5\%$ por trilha (\emph{regra de Bonferroni}) para manter FAR conjunto $\le 5\%$.
+
+J\'{a} as duas lacunas do Elo 5 e a complementaridade do Elo 3 conduziram diretamente \`{a} \textbf{Fase v3 em andamento} (com \emph{zero vazamento} de geradores de teste): (1) \textbf{Diff-SBV e Vocos-SBV} passam v\'{i}deos reais por compressor latente de difus\~{a}o (\emph{SD-VAE}) recolado em quadro/rosto/boca ($4.080$ clipes multic\^{a}mera) e trechos de voz por \emph{vocoder neural} ($3.000$ clipes de ress\'{i}ntese) para ensinar localiza\c{c}\~{a}o curta; (2) \textbf{fus\~{a}o CLIP + DINOv3} calibrada em m\'{u}ltiplas c\^{a}meras para estabilizar o FAR; e (3) \textbf{vitrine interativa} de $30$ pares reais \emph{vs.}\ manipulados ($60$ clipes com som) para auditoria visual direta.
+
+\subsection{Conclus\~{a}o}
+Voltando \`{a} entrevista de $4{,}0$\,s da Introdu\c{c}\~{a}o: o HoST-MoE n\~{a}o adivinha qual IA editou a palavra ``n\~{a}o''. Ele extrai ru\'{i}do e movimento (Passo 2), separa pistas sem conflito (Passo 3), usa a parede e os segundos limpos para cancelar o H.264 (Passo 4), cruza cabe\c{c}a e voz sem contaminar o \'{a}udio (Passo 5) e entrega m\'{a}scara, intervalos e probabilidade calibrada em $240\text{--}318$\,ms (Passo 6) --- cadeia hoje verificada at\'{e} 2025--2026 e em expans\~{a}o na Fase v3.
+
+% =========================================================================
+% COMPACT IEEE REFERENCES
+% =========================================================================
+\begin{thebibliography}{10}
+\scriptsize
+\setlength{\itemsep}{0.5pt}
+\bibitem{bayar2018constrained}
+B.~Bayar and M.~C. Stamm, ``Constrained convolutional layer for general purpose image manipulation detection,'' \emph{IEEE TIFS}, vol.~13, no.~11, pp.~2691--2706, 2018.
+
+\bibitem{fridrich2012rich}
+J.~Fridrich and J.~Kodovsky, ``Rich models for steganalysis of digital images,'' \emph{IEEE TIFS}, vol.~7, no.~3, pp.~868--882, 2012.
+
+\bibitem{yan2025effort}
+Z.~Yan \emph{et al.}, ``Effort: Efficient orthogonal modeling for generalizable AI-generated image detection,'' in \emph{Proc.\ ICML}, 2025.
+
+\bibitem{simeoni2025dinov3}
+O.~Sim\'{e}oni \emph{et al.}, ``DINOv3: Self-supervised vision foundation models at scale,'' arXiv:2508.10104, 2025.
+
+\bibitem{deepseek2024v3}
+L.~Wang \emph{et al.}, ``Auxiliary-loss-free load balancing strategy for mixture-of-experts,'' arXiv:2408.15664, 2024.
+
+\bibitem{moste2026}
+C.~Yahchouchi \emph{et al.}, ``MoSTE: Mixture of spatio-temporal experts for deepfake detection in videos,'' arXiv:2611.12443, 2026.
+
+\bibitem{kang2026manividlens}
+H.~Kang \emph{et al.}, ``ManiVid: Unified and explainable forensic analysis of manipulated videos,'' arXiv:2609.30934, 2026.
+
+\bibitem{huang2026avfable}
+Y.~Huang \emph{et al.}, ``AV-FABLE: Audio-visual manipulation forensics in long-form videos,'' arXiv:2610.33413, 2026.
+
+\bibitem{nguyen2026whenaucmisleads}
+D.~Nguyen \emph{et al.}, ``When AUC misleads: Polarization-aware evaluation of deepfake detectors under domain shift,'' arXiv:2606.19184, 2026.
+
+\bibitem{cheng2026midffd}
+J.~Cheng \emph{et al.}, ``A sanity check for multi-in-domain face forgery detection in the real world,'' in \emph{Proc.\ CVPR}, 2026.
+\end{thebibliography}
+
+\end{document}

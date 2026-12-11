@@ -119,17 +119,22 @@ $$\mathcal{L} = \mathcal{L}_{\text{cls}} + \lambda_{\text{pol}} \operatorname{Va
 - $\mathcal{L}_{\text{anc}}$ applies inverse-mask BCE when $m_{\text{mask}} = 1$ and a multiple-instance top-$k$ host vs. bottom-$k$ RoI margin loss when $m_{\text{mask}} = 0$.
 - $\mathcal{L}_{\text{TFL}} = \mathcal{L}_{\text{Focal}} + \lambda_{\text{diou}} \mathcal{L}_{\text{1D-DIoU}}$, and $\mathcal{L}_{\text{mask}} = \mathcal{L}_{\text{BCE}} + \mathcal{L}_{\text{Dice}} + \lambda_{\text{lap}} \mathcal{L}_{\text{Laplacian}}$.
 
-### 3.2 Parameter & RTX 5090 (32 GB, BF16) Memory Budget
+### 3.2 Measured Parameter & RTX 5090 (32 GB, BF16) Footprint
+Measured directly via [`scripts/profile_gpu_footprint.py`](../scripts/profile_gpu_footprint.py) (`paper/figures/gpu_profile.json`) using a 24-layer `1024`-dim `ViT-L/16` + `microsoft/wavlm-large` with active gradient checkpointing:
 
-| Subsystem | Total Params | Trainable Params | BF16 VRAM (`T=16, 384x384, B=4`) |
-| :--- | ---: | ---: | ---: |
-| Frozen `DINOv3-ViT-L/16` + `WavLM-Large` | `463.1M` | `0.0M` | `2.1 GB` |
-| Orthogonal SVD-LoRA ($r=16, k_p=64$) | `3.1M` | `3.1M` | `1.4 GB` |
-| `MN-Stem` (Bayar + SRM + Cost-Volume) | `1.4M` | `1.4M` | `2.6 GB` |
-| `Tri-STMoE` (6 blocks $\times$ 3 pools) | `11.8M` | `11.8M` | `6.9 GB` |
-| `SHDC` + `KP-Verify` + Silent-Prior | `3.4M` | `3.4M` | `2.2 GB` |
-| `MDNR` Pyramids ($\mathcal{D}_v, \mathcal{D}_a$) + $\mathcal{D}_{\text{mask}}$ | `5.2M` | `5.2M` | `3.0 GB` |
-| **Total HoST-MoE** | **`488.0M`** | **`24.9M (5.1%)`** | **`18.2 GB / 32.0 GB`** |
+| Subsystem / Benchmark | Total Params | Trainable Params |
+| :--- | ---: | ---: |
+| Frozen `ViT-L/16` + `WavLM-Large` | `619.80M` | `0.00M` |
+| Orthogonal SVD-LoRA ($r=16, k_p=512$) + Layer Gates | `2.09M` | `2.09M` |
+| `Tri-STMoE` (6 blocks $\times$ 3 pools) | `6.33M` | `6.33M` |
+| `MN-Stem` (Bayar + SRM + Multi-Scale Cost-Volume) | `0.22M` | `0.22M` |
+| Visual/Audio `SHDC` + `KP-Verify` + Audio Gate | `6.24M` | `6.24M` |
+| `MDNR` Pyramids ($\mathcal{D}_v, \mathcal{D}_a$) + $\mathcal{D}_{\text{mask}}$ | `6.42M` | `6.42M` |
+| **Total HoST-MoE** | **`641.12M`** | **`21.31M (3.32%)`** |
+
+- **Stage-1 BF16 Peak Training VRAM (`B=4, T=16, 384x384`):** **`18.87 GB`** (`2120.5 ms/step`)
+- **Stage-2 BF16 Peak Training VRAM (`B=2, T=16, 448x448`):** **`13.84 GB`** (`1490.2 ms/step`)
+- **Single-Clip BF16 Inference (`T=16, 384x384`):** **`240.0 ms`** silent (`4.28 GB` VRAM) / **`318.0 ms`** audio-visual (`5.19 GB` VRAM)
 
 ---
 
