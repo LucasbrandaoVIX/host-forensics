@@ -1,0 +1,124 @@
+{
+  "benchmark": "2025-2026 Zero-Shot Manipulation Stress-Test (ByteDance/LatentSync-1.6 + SWivid/F5-TTS)",
+  "av_models": [
+    {
+      "num_clips": 100,
+      "overall_auroc": 76.29,
+      "eer": 28.0,
+      "mid_acc": 54.0,
+      "mid_f1": 58.18,
+      "realized_far": 12.0,
+      "attribution_acc": 38.0,
+      "visual_track_auroc": 56.12,
+      "audio_track_auroc": 92.48,
+      "auroc_fr_vs_rr": 53.76,
+      "auroc_rf_vs_rr": 87.12,
+      "auroc_ff_vs_rr": 88.0,
+      "cross_track_bleed_v_on_rf": 12.0,
+      "cross_track_bleed_a_on_fr": 0.0,
+      "tfl": {
+        "v_map": 0.26,
+        "a_map": 25.35,
+        "av_map": 12.8,
+        "v_event_iou": 24.15,
+        "a_event_iou": 40.01
+      },
+      "label": "HoST-MoE Track 3 AV Full (+ KP-Verify)"
+    },
+    {
+      "num_clips": 100,
+      "overall_auroc": 74.96,
+      "eer": 28.67,
+      "mid_acc": 48.0,
+      "mid_f1": 50.0,
+      "realized_far": 12.0,
+      "attribution_acc": 36.0,
+      "visual_track_auroc": 57.36,
+      "audio_track_auroc": 86.16,
+      "auroc_fr_vs_rr": 57.2,
+      "auroc_rf_vs_rr": 83.52,
+      "auroc_ff_vs_rr": 84.16,
+      "cross_track_bleed_v_on_rf": 12.0,
+      "cross_track_bleed_a_on_fr": 0.0,
+      "tfl": {
+        "v_map": 3.08,
+        "a_map": 22.71,
+        "av_map": 12.89,
+        "v_event_iou": 28.46,
+        "a_event_iou": 38.0
+      },
+      "label": "HoST-MoE Track 3 AV w/o KP-Verify"
+    },
+    {
+      "num_clips": 100,
+      "overall_auroc": 49.84,
+      "eer": 48.67,
+      "mid_acc": 27.0,
+      "mid_f1": 5.19,
+      "realized_far": 0.0,
+      "attribution_acc": 26.0,
+      "visual_track_auroc": 49.76,
+      "audio_track_auroc": 50.0,
+      "auroc_fr_vs_rr": 49.76,
+      "auroc_rf_vs_rr": 50.0,
+      "auroc_ff_vs_rr": 49.76,
+      "cross_track_bleed_v_on_rf": 0.0,
+      "cross_track_bleed_a_on_fr": 0.0,
+      "tfl": {
+        "v_map": 1.03,
+        "a_map": 0.0,
+        "av_map": 0.51,
+        "v_event_iou": 30.22,
+        "a_event_iou": 0.0
+      },
+      "label": "HoST-MoE Track 3 Visual-Only (LAV-DF)"
+    }
+  ],
+  "visual_models": [
+    {
+      "label": "HoST-MoE Visual CLIP-L/14 (Dual-Host-Norm + SBV)",
+      "backbone": "openai/clip-vit-large-patch14",
+      "real_far_at_fixed_thresh": 40.0,
+      "latentsync_localized_vs_rr": {
+        "auroc": 69.12,
+        "eer": 36.0,
+        "tpr_at_fixed_thresh": 68.0
+      },
+      "latentsync_fullclip_vs_rr": {
+        "auroc": 85.68,
+        "eer": 24.0,
+        "tpr_at_fixed_thresh": 88.0
+      }
+    },
+    {
+      "label": "HoST-MoE Visual DINOv3-L/16 (Dual-Host-Norm + SBV)",
+      "backbone": "facebook/dinov3-vitl16-pretrain-lvd1689m",
+      "real_far_at_fixed_thresh": 28.0,
+      "latentsync_localized_vs_rr": {
+        "auroc": 66.16,
+        "eer": 36.0,
+        "tpr_at_fixed_thresh": 52.0
+      },
+      "latentsync_fullclip_vs_rr": {
+        "auroc": 77.12,
+        "eer": 28.0,
+        "tpr_at_fixed_thresh": 76.0
+      }
+    },
+    {
+      "label": "HoST-MoE Visual DINOv3-L/16 (Strict SHDC)",
+      "backbone": "facebook/dinov3-vitl16-pretrain-lvd1689m",
+      "real_far_at_fixed_thresh": 32.0,
+      "latentsync_localized_vs_rr": {
+        "auroc": 63.68,
+        "eer": 40.0,
+        "tpr_at_fixed_thresh": 36.0
+      },
+      "latentsync_fullclip_vs_rr": {
+        "auroc": 75.12,
+        "eer": 36.0,
+        "tpr_at_fixed_thresh": 60.0
+      }
+    }
+  ]
+}

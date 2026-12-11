@@ -1,0 +1,141 @@
+{
+  "benchmark": "TalkingHeadBench Full 6-Generator (720 clips, Zero-Shot)",
+  "models": [
+    {
+      "label": "HoST-MoE CLIP-L/14 (Dual-Host-Norm + SBV)",
+      "backbone": "openai/clip-vit-large-patch14",
+      "mean_6gen_auroc": 78.99,
+      "pooled_auroc": 78.99,
+      "pooled_eer": 29.08,
+      "real_far_at_fixed_thresh": 4.17,
+      "per_generator": {
+        "LivePortrait": {
+          "auroc": 78.15,
+          "tpr_at_fixed_thresh": 19.0
+        },
+        "Hallo": {
+          "auroc": 78.02,
+          "tpr_at_fixed_thresh": 21.0
+        },
+        "Hallo2": {
+          "auroc": 78.54,
+          "tpr_at_fixed_thresh": 23.0
+        },
+        "EmoPortrait": {
+          "auroc": 94.38,
+          "tpr_at_fixed_thresh": 63.0
+        },
+        "AniPortraitVideo": {
+          "auroc": 80.55,
+          "tpr_at_fixed_thresh": 27.0
+        },
+        "AniPortraitAudio": {
+          "auroc": 64.29,
+          "tpr_at_fixed_thresh": 5.0
+        }
+      }
+    },
+    {
+      "label": "HoST-MoE CLIP-L/14 (Strict SHDC)",
+      "backbone": "openai/clip-vit-large-patch14",
+      "mean_6gen_auroc": 71.36,
+      "pooled_auroc": 71.36,
+      "pooled_eer": 32.5,
+      "real_far_at_fixed_thresh": 5.0,
+      "per_generator": {
+        "LivePortrait": {
+          "auroc": 68.44,
+          "tpr_at_fixed_thresh": 11.0
+        },
+        "Hallo": {
+          "auroc": 67.9,
+          "tpr_at_fixed_thresh": 9.0
+        },
+        "Hallo2": {
+          "auroc": 66.5,
+          "tpr_at_fixed_thresh": 12.0
+        },
+        "EmoPortrait": {
+          "auroc": 93.32,
+          "tpr_at_fixed_thresh": 63.0
+        },
+        "AniPortraitVideo": {
+          "auroc": 75.98,
+          "tpr_at_fixed_thresh": 23.0
+        },
+        "AniPortraitAudio": {
+          "auroc": 56.02,
+          "tpr_at_fixed_thresh": 5.0
+        }
+      }
+    },
+    {
+      "label": "HoST-MoE DINOv3-L/16 (Dual-Host-Norm + SBV)",
+      "backbone": "facebook/dinov3-vitl16-pretrain-lvd1689m",
+      "mean_6gen_auroc": 46.4,
+      "pooled_auroc": 46.4,
+      "pooled_eer": 52.5,
+      "real_far_at_fixed_thresh": 3.33,
+      "per_generator": {
+        "LivePortrait": {
+          "auroc": 34.79,
+          "tpr_at_fixed_thresh": 1.0
+        },
+        "Hallo": {
+          "auroc": 49.44,
+          "tpr_at_fixed_thresh": 6.0
+        },
+        "Hallo2": {
+          "auroc": 42.32,
+          "tpr_at_fixed_thresh": 2.0
+        },
+        "EmoPortrait": {
+          "auroc": 95.79,
+          "tpr_at_fixed_thresh": 79.0
+        },
+        "AniPortraitVideo": {
+          "auroc": 42.87,
+          "tpr_at_fixed_thresh": 7.0
+        },
+        "AniPortraitAudio": {
+          "auroc": 13.2,
+          "tpr_at_fixed_thresh": 0.0
+        }
+      }
+    },
+    {
+      "label": "HoST-MoE DINOv3-L/16 (Strict SHDC)",
+      "backbone": "facebook/dinov3-vitl16-pretrain-lvd1689m",
+      "mean_6gen_auroc": 65.31,
+      "pooled_auroc": 65.31,
+      "pooled_eer": 42.5,
+      "real_far_at_fixed_thresh": 1.67,
+      "per_generator": {
+        "LivePortrait": {
+          "auroc": 61.86,
+          "tpr_at_fixed_thresh": 7.0
+        },
+        "Hallo": {
+          "auroc": 66.1,
+          "tpr_at_fixed_thresh": 10.0
+        },
+        "Hallo2": {
+          "auroc": 63.4,
+          "tpr_at_fixed_thresh": 7.0
+        },
+        "EmoPortrait": {
+          "auroc": 92.1,
+          "tpr_at_fixed_thresh": 61.0
+        },
+        "AniPortraitVideo": {
+          "auroc": 66.42,
+          "tpr_at_fixed_thresh": 13.0
+        },
+        "AniPortraitAudio": {
+          "auroc": 42.01,
+          "tpr_at_fixed_thresh": 0.0
+        }
+      }
+    }
+  ]
+}

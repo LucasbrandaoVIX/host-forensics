@@ -1,0 +1,21 @@
+% Auto-generated from paper/figures/thb_full_6gen_results.json (RTX 5090 BF16, 720 clips)
+\begin{table*}[t]
+\centering
+\caption{\textbf{Full 6-Generator Zero-Shot Evaluation on \texttt{TalkingHeadBench} (720 Clips)} (\texttt{scripts/eval\_thb\_full.py}, \texttt{TalkingHeadBench}~\cite{xiong2025talkingheadbench}). All models are trained exclusively on \texttt{FF++ c23} ($2{,}880$ clips) and tested zero-shot on $100$ clips per generator ($600$ manipulated clips across all 6 modern portrait-animation/diffusion families + $120$ held-out pristine FF++ Test reals) under each model's frozen FF++-calibrated conformal threshold ($\delta=5\%$).}
+\label{tab:thb_full_6gen}
+\vspace{2pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lcccccccc@{}}
+\toprule
+\textbf{HoST-MoE Model (FF++ c23 Only)} & \textbf{EmoPortrait} & \textbf{AniPortrait-V} & \textbf{Hallo2} & \textbf{LivePortrait} & \textbf{Hallo} & \textbf{AniPortrait-A} & \textbf{Mean 6-Gen} & \textbf{Real FAR} \\
+ & (Diff.) & (Video-Dr.) & (Diff.) & (Motion) & (Diff.) & (Audio-Dr.) & \textbf{AUROC} $\uparrow$ & ($\le 5\%$) $\downarrow$ \\
+\midrule
+\textbf{CLIP-ViT-L/14 (Dual-Host-Norm + SBV)} & 94.38 & \textbf{80.55} & \textbf{78.54} & \textbf{78.15} & \textbf{78.02} & \textbf{64.29} & \textbf{78.99} & 4.17\% \\
+CLIP-ViT-L/14 (Strict SHDC + Host-Align) & 93.32 & 75.98 & 66.50 & 68.44 & 67.90 & 56.02 & 71.36 & 5.00\% \\
+DINOv3-ViT-L/16 (Dual-Host-Norm + SBV) & \textbf{95.79} & 42.87 & 42.32 & 34.79 & 49.44 & 13.20 & 46.40 & 3.33\% \\
+DINOv3-ViT-L/16 (Strict SHDC + Host-Align) & 92.10 & 66.42 & 63.40 & 61.86 & 66.10 & 42.01 & 65.31 & \textbf{1.67\%} \\
+\bottomrule
+\end{tabular}%
+}
+\vspace{-4pt}
+\end{table*}

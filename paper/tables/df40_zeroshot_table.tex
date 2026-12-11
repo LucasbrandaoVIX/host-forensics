@@ -1,0 +1,21 @@
+% Auto-generated from paper/figures/df40_zeroshot_results.json (RTX 5090 BF16, 14 Modern Unseen Generators)
+\begin{table*}[t]
+\centering
+\caption{\textbf{Zero-Shot Stress Test on 14 Modern Unseen DF40 Generators} (\texttt{scripts/eval\_df40\_zero\_shot.py}, \texttt{DF40}~\cite{yan2024df40}). All models were trained exclusively on \texttt{FF++ c23} ($2{,}880$ clips) and evaluated strictly zero-shot against $560$ clips from 14 unseen modern face-swap, commercial avatar/lip-sync, and neural reenactment generators plus $40$ held-out pristine FF++ Test reals under each model's frozen FF++-calibrated conformal threshold ($\delta=5\%$).}
+\label{tab:df40_zeroshot}
+\vspace{2pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lcccccccccccccccc@{}}
+\toprule
+\textbf{HoST-MoE Model (FF++ c23 Only)} & \textbf{FSGAN} & \textbf{HeyGen} & \textbf{FaceD.} & \textbf{MobSw.} & \textbf{UniF.} & \textbf{OneSh.} & \textbf{InSw.} & \textbf{TPSM} & \textbf{BlendF.} & \textbf{DFL} & \textbf{SadT.} & \textbf{SimSw.} & \textbf{MCNet} & \textbf{HyperR.} & \textbf{Mean 14-Gen} & \textbf{Real FAR} \\
+ & (Swap) & (Comm.) & (Swap) & (Swap) & (Swap) & (Talk.) & (Swap) & (Mot.) & (Swap) & (Prod.) & (Audio) & (Swap) & (Reen.) & (Reen.) & \textbf{AUROC} $\uparrow$ & ($\le 5\%$) $\downarrow$ \\
+\midrule
+\textbf{CLIP-ViT-L/14 (Dual-Host-Norm + SBV)} & \textbf{97.38} & \textbf{96.69} & \textbf{95.50} & \textbf{94.16} & \textbf{93.69} & \textbf{92.97} & 91.97 & \textbf{90.16} & 90.09 & \textbf{88.66} & 88.62 & 86.53 & \textbf{86.34} & \textbf{86.00} & \textbf{91.34} & 5.00\% \\
+CLIP-ViT-L/14 (Strict SHDC + Host-Align) & 93.22 & 89.03 & 95.22 & 92.06 & 87.41 & 85.09 & 81.19 & 82.16 & 81.78 & 78.22 & 63.50 & 73.31 & 76.69 & 81.47 & 82.88 & 7.50\% \\
+DINOv3-ViT-L/16 (Dual-Host-Norm + SBV) & 95.69 & 75.84 & 94.00 & 92.56 & 91.66 & 82.78 & \textbf{95.53} & 77.94 & \textbf{93.44} & 83.53 & \textbf{90.16} & \textbf{91.09} & 75.38 & 56.34 & 85.42 & 5.00\% \\
+DINOv3-ViT-L/16 (Strict SHDC + Host-Align) & 92.19 & 81.81 & 92.88 & 87.81 & 85.50 & 67.44 & 84.16 & 79.31 & 83.84 & 78.25 & 72.53 & 78.44 & 75.66 & 71.47 & 80.81 & \textbf{2.50\%} \\
+\bottomrule
+\end{tabular}%
+}
+\vspace{-4pt}
+\end{table*}

@@ -1,0 +1,325 @@
+{
+  "benchmark": "DF40 14 Modern Unseen Generators (Zero-Shot)",
+  "models": [
+    {
+      "label": "HoST-MoE CLIP-L/14 (Dual-Host-Norm + SBV)",
+      "backbone": "openai/clip-vit-large-patch14",
+      "mean_14gen_auroc": 91.34,
+      "pooled_auroc": 91.34,
+      "pooled_eer": 17.5,
+      "real_far_at_fixed_thresh": 5.0,
+      "per_generator": {
+        "InSwapper": {
+          "family": "Face Swap",
+          "auroc": 91.97,
+          "tpr_at_fixed_thresh": 62.5
+        },
+        "HeyGen": {
+          "family": "Commercial Avatar/Lip-Sync",
+          "auroc": 96.69,
+          "tpr_at_fixed_thresh": 82.5
+        },
+        "FaceDancer": {
+          "family": "Face Swap",
+          "auroc": 95.5,
+          "tpr_at_fixed_thresh": 80.0
+        },
+        "BlendFace": {
+          "family": "Face Swap",
+          "auroc": 90.09,
+          "tpr_at_fixed_thresh": 42.5
+        },
+        "SimSwap": {
+          "family": "Face Swap",
+          "auroc": 86.53,
+          "tpr_at_fixed_thresh": 30.0
+        },
+        "UniFace": {
+          "family": "Unified Swap",
+          "auroc": 93.69,
+          "tpr_at_fixed_thresh": 65.0
+        },
+        "MobileSwap": {
+          "family": "Face Swap",
+          "auroc": 94.16,
+          "tpr_at_fixed_thresh": 65.0
+        },
+        "FSGAN": {
+          "family": "Face Swap/Reenact",
+          "auroc": 97.38,
+          "tpr_at_fixed_thresh": 85.0
+        },
+        "DeepFaceLab": {
+          "family": "Production Face Swap",
+          "auroc": 88.66,
+          "tpr_at_fixed_thresh": 62.5
+        },
+        "SadTalker": {
+          "family": "Audio Talking Head",
+          "auroc": 88.62,
+          "tpr_at_fixed_thresh": 42.5
+        },
+        "HyperReenact": {
+          "family": "Neural Reenactment",
+          "auroc": 86.0,
+          "tpr_at_fixed_thresh": 45.0
+        },
+        "MCNet": {
+          "family": "Neural Reenactment",
+          "auroc": 86.34,
+          "tpr_at_fixed_thresh": 40.0
+        },
+        "TPSM": {
+          "family": "Motion Transfer",
+          "auroc": 90.16,
+          "tpr_at_fixed_thresh": 65.0
+        },
+        "OneShot": {
+          "family": "Talking Head",
+          "auroc": 92.97,
+          "tpr_at_fixed_thresh": 70.0
+        }
+      }
+    },
+    {
+      "label": "HoST-MoE CLIP-L/14 (Strict SHDC)",
+      "backbone": "openai/clip-vit-large-patch14",
+      "mean_14gen_auroc": 82.88,
+      "pooled_auroc": 82.88,
+      "pooled_eer": 25.0,
+      "real_far_at_fixed_thresh": 7.5,
+      "per_generator": {
+        "InSwapper": {
+          "family": "Face Swap",
+          "auroc": 81.19,
+          "tpr_at_fixed_thresh": 40.0
+        },
+        "HeyGen": {
+          "family": "Commercial Avatar/Lip-Sync",
+          "auroc": 89.03,
+          "tpr_at_fixed_thresh": 40.0
+        },
+        "FaceDancer": {
+          "family": "Face Swap",
+          "auroc": 95.22,
+          "tpr_at_fixed_thresh": 82.5
+        },
+        "BlendFace": {
+          "family": "Face Swap",
+          "auroc": 81.78,
+          "tpr_at_fixed_thresh": 37.5
+        },
+        "SimSwap": {
+          "family": "Face Swap",
+          "auroc": 73.31,
+          "tpr_at_fixed_thresh": 32.5
+        },
+        "UniFace": {
+          "family": "Unified Swap",
+          "auroc": 87.41,
+          "tpr_at_fixed_thresh": 52.5
+        },
+        "MobileSwap": {
+          "family": "Face Swap",
+          "auroc": 92.06,
+          "tpr_at_fixed_thresh": 62.5
+        },
+        "FSGAN": {
+          "family": "Face Swap/Reenact",
+          "auroc": 93.22,
+          "tpr_at_fixed_thresh": 82.5
+        },
+        "DeepFaceLab": {
+          "family": "Production Face Swap",
+          "auroc": 78.22,
+          "tpr_at_fixed_thresh": 52.5
+        },
+        "SadTalker": {
+          "family": "Audio Talking Head",
+          "auroc": 63.5,
+          "tpr_at_fixed_thresh": 12.5
+        },
+        "HyperReenact": {
+          "family": "Neural Reenactment",
+          "auroc": 81.47,
+          "tpr_at_fixed_thresh": 47.5
+        },
+        "MCNet": {
+          "family": "Neural Reenactment",
+          "auroc": 76.69,
+          "tpr_at_fixed_thresh": 15.0
+        },
+        "TPSM": {
+          "family": "Motion Transfer",
+          "auroc": 82.16,
+          "tpr_at_fixed_thresh": 45.0
+        },
+        "OneShot": {
+          "family": "Talking Head",
+          "auroc": 85.09,
+          "tpr_at_fixed_thresh": 55.0
+        }
+      }
+    },
+    {
+      "label": "HoST-MoE DINOv3-L/16 (Dual-Host-Norm + SBV)",
+      "backbone": "facebook/dinov3-vitl16-pretrain-lvd1689m",
+      "mean_14gen_auroc": 85.42,
+      "pooled_auroc": 85.42,
+      "pooled_eer": 24.55,
+      "real_far_at_fixed_thresh": 5.0,
+      "per_generator": {
+        "InSwapper": {
+          "family": "Face Swap",
+          "auroc": 95.53,
+          "tpr_at_fixed_thresh": 75.0
+        },
+        "HeyGen": {
+          "family": "Commercial Avatar/Lip-Sync",
+          "auroc": 75.84,
+          "tpr_at_fixed_thresh": 15.0
+        },
+        "FaceDancer": {
+          "family": "Face Swap",
+          "auroc": 94.0,
+          "tpr_at_fixed_thresh": 85.0
+        },
+        "BlendFace": {
+          "family": "Face Swap",
+          "auroc": 93.44,
+          "tpr_at_fixed_thresh": 55.0
+        },
+        "SimSwap": {
+          "family": "Face Swap",
+          "auroc": 91.09,
+          "tpr_at_fixed_thresh": 57.5
+        },
+        "UniFace": {
+          "family": "Unified Swap",
+          "auroc": 91.66,
+          "tpr_at_fixed_thresh": 65.0
+        },
+        "MobileSwap": {
+          "family": "Face Swap",
+          "auroc": 92.56,
+          "tpr_at_fixed_thresh": 57.5
+        },
+        "FSGAN": {
+          "family": "Face Swap/Reenact",
+          "auroc": 95.69,
+          "tpr_at_fixed_thresh": 75.0
+        },
+        "DeepFaceLab": {
+          "family": "Production Face Swap",
+          "auroc": 83.53,
+          "tpr_at_fixed_thresh": 65.0
+        },
+        "SadTalker": {
+          "family": "Audio Talking Head",
+          "auroc": 90.16,
+          "tpr_at_fixed_thresh": 52.5
+        },
+        "HyperReenact": {
+          "family": "Neural Reenactment",
+          "auroc": 56.34,
+          "tpr_at_fixed_thresh": 12.5
+        },
+        "MCNet": {
+          "family": "Neural Reenactment",
+          "auroc": 75.38,
+          "tpr_at_fixed_thresh": 37.5
+        },
+        "TPSM": {
+          "family": "Motion Transfer",
+          "auroc": 77.94,
+          "tpr_at_fixed_thresh": 45.0
+        },
+        "OneShot": {
+          "family": "Talking Head",
+          "auroc": 82.78,
+          "tpr_at_fixed_thresh": 47.5
+        }
+      }
+    },
+    {
+      "label": "HoST-MoE DINOv3-L/16 (Strict SHDC)",
+      "backbone": "facebook/dinov3-vitl16-pretrain-lvd1689m",
+      "mean_14gen_auroc": 80.81,
+      "pooled_auroc": 80.81,
+      "pooled_eer": 27.14,
+      "real_far_at_fixed_thresh": 2.5,
+      "per_generator": {
+        "InSwapper": {
+          "family": "Face Swap",
+          "auroc": 84.16,
+          "tpr_at_fixed_thresh": 45.0
+        },
+        "HeyGen": {
+          "family": "Commercial Avatar/Lip-Sync",
+          "auroc": 81.81,
+          "tpr_at_fixed_thresh": 35.0
+        },
+        "FaceDancer": {
+          "family": "Face Swap",
+          "auroc": 92.88,
+          "tpr_at_fixed_thresh": 82.5
+        },
+        "BlendFace": {
+          "family": "Face Swap",
+          "auroc": 83.84,
+          "tpr_at_fixed_thresh": 42.5
+        },
+        "SimSwap": {
+          "family": "Face Swap",
+          "auroc": 78.44,
+          "tpr_at_fixed_thresh": 32.5
+        },
+        "UniFace": {
+          "family": "Unified Swap",
+          "auroc": 85.5,
+          "tpr_at_fixed_thresh": 40.0
+        },
+        "MobileSwap": {
+          "family": "Face Swap",
+          "auroc": 87.81,
+          "tpr_at_fixed_thresh": 52.5
+        },
+        "FSGAN": {
+          "family": "Face Swap/Reenact",
+          "auroc": 92.19,
+          "tpr_at_fixed_thresh": 70.0
+        },
+        "DeepFaceLab": {
+          "family": "Production Face Swap",
+          "auroc": 78.25,
+          "tpr_at_fixed_thresh": 50.0
+        },
+        "SadTalker": {
+          "family": "Audio Talking Head",
+          "auroc": 72.53,
+          "tpr_at_fixed_thresh": 15.0
+        },
+        "HyperReenact": {
+          "family": "Neural Reenactment",
+          "auroc": 71.47,
+          "tpr_at_fixed_thresh": 20.0
+        },
+        "MCNet": {
+          "family": "Neural Reenactment",
+          "auroc": 75.66,
+          "tpr_at_fixed_thresh": 37.5
+        },
+        "TPSM": {
+          "family": "Motion Transfer",
+          "auroc": 79.31,
+          "tpr_at_fixed_thresh": 27.5
+        },
+        "OneShot": {
+          "family": "Talking Head",
+          "auroc": 67.44,
+          "tpr_at_fixed_thresh": 27.5
+        }
+      }
+    }
+  ]
+}
