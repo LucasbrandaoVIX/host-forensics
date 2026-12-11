@@ -24,13 +24,15 @@ class BackboneConfig:
     # Orthogonal SVD-LoRA (Effort-style principal subspace preservation)
     use_ortho_lora: bool = True
     lora_rank: int = 16
-    principal_subspace_rank: int = 64
+    principal_subspace_rank: int = 512
+    grad_checkpointing: bool = False
 
     # Optional frozen Audio encoder (WavLM-Large / Qwen3-Omni audio tower)
     audio_name: str = "microsoft/wavlm-large"
     audio_embed_dim: int = 1024
     audio_stride_sec: float = 0.25
     sample_rate: int = 16000
+    enable_audio_cache: bool = False
 
 
 @dataclass
@@ -64,6 +66,8 @@ class SHDCConfig:
     anchor_hidden_dim: int = 256
     sharpening_beta: float = 2.0
     eps: float = 1e-5
+    strict_affine_invariance: bool = False
+    dual_host_norm: bool = True
 
 
 @dataclass
@@ -86,6 +90,7 @@ class LossConfig:
     lambda_cls: float = 1.0
     lambda_polarization: float = 0.25
     lambda_anchor: float = 0.50
+    lambda_host_align: float = 0.20
     lambda_tfl_focal: float = 1.0
     lambda_tfl_diou: float = 1.0
     lambda_mask_bce: float = 1.0
@@ -106,6 +111,7 @@ class TrainConfig:
     num_frames: int = 16
     clip_duration_sec: float = 4.0
     lr: float = 3e-4
+    warmup_epochs: int = 1
     weight_decay: float = 5e-4
     epochs_stage1: int = 10
     epochs_stage2_highres: int = 4

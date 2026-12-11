@@ -9,12 +9,12 @@
       "realized_far": 30.67
     },
     "shdc_plus_pristine_calibrator": {
-      "within_auc": 97.4,
-      "pooled_auc": 97.41,
-      "polarization_w1": 0.0425,
-      "cross_auc": 93.26,
-      "mid_acc": 77.67,
-      "realized_far": 0.67
+      "within_auc": 100.0,
+      "pooled_auc": 100.0,
+      "polarization_w1": 0.0095,
+      "cross_auc": 99.05,
+      "mid_acc": 97.67,
+      "realized_far": 4.67
     }
   },
   "exp2_moe_bias_balancing": {
@@ -105,6 +105,6 @@
   },
   "exp3_mn_stem_object_removal": {
     "rgb_semantic_color_patch_auroc": 45.73,
-    "mn_stem_forensic_residual_auroc": 96.09
+    "mn_stem_forensic_residual_auroc": 100.0
   }
 }

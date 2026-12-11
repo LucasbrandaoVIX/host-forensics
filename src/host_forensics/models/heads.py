@@ -40,6 +40,7 @@ class KinematicProsodicVerifier(nn.Module):
         self.out_dim = out_dim
         self.modality_dropout_prob = dropout_prob
 
+        self.kin_attn = nn.Linear(visual_dim, 1)
         self.kin_proj = nn.Linear(visual_dim, out_dim)
         self.aud_proj = nn.Linear(audio_dim, out_dim)
         self.cross_attn = nn.MultiheadAttention(embed_dim=out_dim, num_heads=4, batch_first=True)
@@ -69,16 +70,20 @@ class KinematicProsodicVerifier(nn.Module):
             aux_tokens: (B, T, out_dim) frame-aligned verification context
         """
         b, t, _, _ = visual_tokens.shape
-        # Weight toward unmanipulated peripheral/upper-head anchor patches to extract authentic head motion
-        anc_w = anchor_probs / (anchor_probs.sum(dim=-1, keepdim=True) + 1e-5)  # (B, T, P)
-        head_pose_proxy = torch.einsum("btp,btpd->btd", anc_w, visual_tokens)  # (B, T, D_v)
-
-        # First-order temporal kinematic velocity Delta_t
+        # Compute per-patch temporal motion velocity first, then attend to motion-salient
+        # foreground/head-kinematic patches rather than pooling static background anchors!
         if t > 1:
-            vel = head_pose_proxy[:, 1:] - head_pose_proxy[:, :-1]
-            vel = torch.cat([vel[:, :1], vel], dim=1)
+            patch_vel = visual_tokens[:, 1:] - visual_tokens[:, :-1]  # (B, T-1, P, D_v)
+            patch_vel = torch.cat([patch_vel[:, :1], patch_vel], dim=1)  # (B, T, P, D_v)
+            motion_mag = patch_vel.float().norm(dim=-1)  # (B, T, P)
+            motion_mag = motion_mag / (motion_mag.mean(dim=-1, keepdim=True).clamp(min=1e-4))
         else:
-            vel = torch.zeros_like(head_pose_proxy)
+            patch_vel = torch.zeros_like(visual_tokens)
+            motion_mag = torch.zeros_like(anchor_probs, dtype=torch.float32)
+
+        kin_logits = self.kin_attn(visual_tokens).squeeze(-1).float() + motion_mag
+        kin_w = torch.softmax(kin_logits, dim=-1).to(dtype=visual_tokens.dtype)  # (B, T, P)
+        vel = torch.einsum("btp,btpd->btd", kin_w, patch_vel)  # (B, T, D_v)
 
         q_kin = self.kin_proj(vel)  # (B, T, out_dim)
 

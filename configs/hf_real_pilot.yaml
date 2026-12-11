@@ -9,11 +9,13 @@ backbone:
   adapted_layers: [3, 6, 9, 12]
   use_ortho_lora: true
   lora_rank: 8
-  principal_subspace_rank: 32
+  principal_subspace_rank: 192
+  grad_checkpointing: false
   audio_name: microsoft/wavlm-base-plus
   audio_embed_dim: 768
   audio_stride_sec: 0.25
   sample_rate: 16000
+  enable_audio_cache: false
 
 mn_stem:
   bayar_channels: 8
@@ -35,6 +37,7 @@ shdc:
   anchor_hidden_dim: 128
   sharpening_beta: 2.0
   eps: 1.0e-5
+  strict_affine_invariance: true
 
 readout:
   hidden_dim: 192
@@ -66,6 +69,7 @@ train:
   num_frames: 6
   clip_duration_sec: 2.0
   lr: 5.0e-4
+  warmup_epochs: 1
   weight_decay: 5.0e-4
   epochs_stage1: 6
   epochs_stage2_highres: 2

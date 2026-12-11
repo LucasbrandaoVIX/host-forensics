@@ -246,6 +246,10 @@ def compute_spatial_grounding_metrics(
 ) -> dict[str, float]:
     """Compute ManiVidBench / DAVIS spatial video grounding metrics: mIoU (J), Contour F, and J&F.
 
+    Evaluates `miou`, `boundary_f`, and `j_and_f` strictly on **manipulated clips** (where `gt_masks`
+    contains foreground pixels) so all-zero pristine clips cannot artificially inflate localization scores,
+    and reports `pristine_fp_area` separately across pristine all-zero clips.
+
     Args:
         pred_masks: (N, T, H, W) float probabilities in [0, 1]
         gt_masks: (N, T, H, W) binary ground truth in {0, 1}
@@ -255,14 +259,20 @@ def compute_spatial_grounding_metrics(
 
     j_scores: list[float] = []
     f_scores: list[float] = []
+    pristine_fp_areas: list[float] = []
 
     for n_idx in range(pred_bin.shape[0]):
         p_vid = pred_bin[n_idx]
         g_vid = gt_bin[n_idx]
 
+        if not g_vid.any():
+            # Pristine clip with empty GT mask: track false-positive predicted area separately
+            pristine_fp_areas.append(float(p_vid.mean()))
+            continue
+
         inter = np.logical_and(p_vid, g_vid).sum()
         union = np.logical_or(p_vid, g_vid).sum()
-        j_val = 1.0 if union == 0 else float(inter / union)
+        j_val = float(inter / max(union, 1))
         j_scores.append(j_val)
 
         # Frame-averaged boundary F-score
@@ -286,10 +296,12 @@ def compute_spatial_grounding_metrics(
             frame_f.append(f_val)
         f_scores.append(float(np.mean(frame_f)))
 
-    miou = float(np.mean(j_scores))
-    f_bound = float(np.mean(f_scores))
+    miou = float(np.mean(j_scores)) if j_scores else 0.0
+    f_bound = float(np.mean(f_scores)) if f_scores else 0.0
+    pristine_fp = float(np.mean(pristine_fp_areas)) if pristine_fp_areas else 0.0
     return {
         "miou": miou,
         "boundary_f": f_bound,
         "j_and_f": 0.5 * (miou + f_bound),
+        "pristine_fp_area": pristine_fp,
     }

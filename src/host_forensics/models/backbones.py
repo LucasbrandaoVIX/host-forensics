@@ -24,6 +24,7 @@ from typing import Any
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+from torch.utils.checkpoint import checkpoint as grad_checkpoint
 from einops import rearrange
 
 from host_forensics.config import BackboneConfig, TriSTMoEConfig
@@ -94,12 +95,20 @@ class OrthogonalSVDLinear(nn.Module):
         else:
             self.register_parameter("bias0", None)
 
-        # Compute truncated principal singular subspaces U_k, V_k of W_0 once at initialization
+        # Compute truncated principal singular subspaces U_k, V_k of W_0 once at initialization.
+        # Offload SVD to CUDA if available to avoid multi-minute CPU OpenMP LAPACK contention on ViT-L.
         kp = min(principal_rank, min(out_features, in_features) - 1)
         with torch.no_grad():
-            u, _, vh = torch.linalg.svd(self.weight0.float(), full_matrices=False)
-            u_k = u[:, :kp].contiguous()     # (d_out, kp)
-            v_k = vh[:kp, :].T.contiguous()  # (d_in, kp)
+            w_svd = self.weight0.float()
+            orig_dev = w_svd.device
+            if orig_dev.type == "cpu" and torch.cuda.is_available() and min(out_features, in_features) >= 256:
+                u, _, vh = torch.linalg.svd(w_svd.cuda(), full_matrices=False)
+                u_k = u[:, :kp].to(device=orig_dev).contiguous()
+                v_k = vh[:kp, :].T.to(device=orig_dev).contiguous()
+            else:
+                u, _, vh = torch.linalg.svd(w_svd, full_matrices=False)
+                u_k = u[:, :kp].contiguous()     # (d_out, kp)
+                v_k = vh[:kp, :].T.contiguous()  # (d_in, kp)
 
         self.register_buffer("u_k", u_k, persistent=True)
         self.register_buffer("v_k", v_k, persistent=True)
@@ -254,6 +263,9 @@ class MultiPriorVisualBackbone(nn.Module):
             from transformers import AutoModel  # Optional dependency (`pip install host-forensics[hub]`)
 
             hf_model = AutoModel.from_pretrained(cfg.visual_name)
+            # Unwrap vision tower cleanly for dual-encoder CLIP / SigLIP checkpoints
+            if hasattr(hf_model, "vision_model") and not hasattr(hf_model, "encoder"):
+                hf_model = hf_model.vision_model
         else:
             hf_model = preloaded_model
 
@@ -295,6 +307,42 @@ class MultiPriorVisualBackbone(nn.Module):
         except (TypeError, ValueError):
             self._hf_accepts_interp_pos = False
 
+        if cfg.grad_checkpointing:
+            # Zero out dropout inside the frozen ViT so `.train()` enables HF checkpointing deterministically
+            for mod in hf_model.modules():
+                if isinstance(mod, nn.Dropout):
+                    mod.p = 0.0
+            if hasattr(hf_model, "activation_checkpointing_enable"):
+                try:
+                    hf_model.activation_checkpointing_enable(
+                        activation_checkpointing_kwargs={"use_reentrant": False}
+                    )
+                except TypeError:
+                    hf_model.activation_checkpointing_enable()
+            elif hasattr(hf_model, "gradient_checkpointing_enable"):
+                try:
+                    hf_model.gradient_checkpointing_enable(
+                        gradient_checkpointing_kwargs={"use_reentrant": False}
+                    )
+                except TypeError:
+                    hf_model.gradient_checkpointing_enable()
+            if hasattr(hf_model, "enable_input_require_grads"):
+                try:
+                    hf_model.enable_input_require_grads()
+                except NotImplementedError:
+                    pass
+            # Vision encoders like CLIPVisionTransformer / ViTModel may not implement `get_input_embeddings()`;
+            # attach an explicit forward hook on `embeddings` so checkpointed blocks always receive gradients!
+            for emb_name in ("embeddings", "patch_embed"):
+                if hasattr(hf_model, emb_name):
+                    emb_mod = getattr(hf_model, emb_name)
+                    def _require_grad_hook(_m: nn.Module, _inp: Any, out: Any) -> Any:
+                        if isinstance(out, torch.Tensor) and not out.requires_grad and torch.is_grad_enabled():
+                            return out.requires_grad_(True)
+                        return out
+                    self._hook_handles.append(emb_mod.register_forward_hook(_require_grad_hook))
+                    break
+
         self._hf_model = hf_model
 
     def _make_block_hook(self, layer_idx: int) -> Any:
@@ -316,7 +364,11 @@ class MultiPriorVisualBackbone(nn.Module):
             tokens_btpd = rearrange(patch_hs, "(b t) p d -> b t p d", b=b, t=t)
 
             if str(layer_idx) in self.moe_adapters:
-                tokens_btpd = self.moe_adapters[str(layer_idx)](tokens_btpd, res_mn)
+                adapter = self.moe_adapters[str(layer_idx)]
+                if self.cfg.grad_checkpointing and self.training:
+                    tokens_btpd = grad_checkpoint(adapter, tokens_btpd, res_mn, use_reentrant=False)
+                else:
+                    tokens_btpd = adapter(tokens_btpd, res_mn)
                 adapted_flat = rearrange(tokens_btpd, "b t p d -> (b t) p d").to(dtype=hs.dtype)
                 hs = torch.cat([prefix, adapted_flat], dim=1)
 
@@ -352,9 +404,13 @@ class MultiPriorVisualBackbone(nn.Module):
 
     def train(self, mode: bool = True) -> "MultiPriorVisualBackbone":
         super().train(mode)
-        # Keep frozen pretrained ViT deterministic while letting OrthogonalSVDLinear track train/eval
+        # Keep frozen pretrained ViT deterministic; when grad_checkpointing is enabled,
+        # HF layers must be in `.train(mode)` for checkpointing to activate (dropouts are zeroed at init).
         if self._hf_model is not None:
-            self._hf_model.eval()
+            if self.cfg.grad_checkpointing:
+                self._hf_model.train(mode)
+            else:
+                self._hf_model.eval()
             for mod in self._hf_model.modules():
                 if isinstance(mod, OrthogonalSVDLinear):
                     mod.train(mode)
@@ -503,30 +559,10 @@ class FrozenAudioBackbone(nn.Module):
         n_steps = target_steps or max(1, int(round(wav_2d.shape[-1] / float(self.samples_per_step))))
 
         if self._hf_audio_model is not None:
+            use_cache = bool(self.cfg.enable_audio_cache) and (wav_2d.device.type == "cpu")
             with torch.no_grad():
-                mid_list: list[torch.Tensor | None] = [None] * wav_2d.shape[0]
-                top_list: list[torch.Tensor | None] = [None] * wav_2d.shape[0]
-                uncached_indices: list[int] = []
-                uncached_keys: list[tuple[str, int, bytes]] = []
-                model_id = str(getattr(self.cfg, "audio_name", "wavlm"))
-
-                for bi in range(wav_2d.shape[0]):
-                    # Fast 64-sample strided fingerprint + L1 energy for exact waveform lookup
-                    w_cpu = wav_2d[bi].detach().float().cpu()
-                    stride = max(1, w_cpu.numel() // 64)
-                    sig = torch.cat([w_cpu[::stride][:64], w_cpu.abs().mean().view(1)]).numpy().tobytes()
-                    ckey = (model_id, n_steps, sig)
-                    cached = _WAVLM_FROZEN_CACHE.get(ckey)
-                    if cached is not None:
-                        _WAVLM_FROZEN_CACHE.move_to_end(ckey)
-                        mid_list[bi] = cached[0].to(device=wav_2d.device)
-                        top_list[bi] = cached[1].to(device=wav_2d.device)
-                    else:
-                        uncached_indices.append(bi)
-                        uncached_keys.append(ckey)
-
-                if uncached_indices:
-                    sub_wav = wav_2d[uncached_indices].float()
+                if not use_cache:
+                    sub_wav = wav_2d.float()
                     wav_norm = (sub_wav - sub_wav.mean(dim=-1, keepdim=True)) / (
                         sub_wav.std(dim=-1, keepdim=True, unbiased=False) + 1e-5
                     )
@@ -537,24 +573,65 @@ class FrozenAudioBackbone(nn.Module):
                     )
                     hidden_states = outputs.hidden_states
                     mid_idx = len(hidden_states) // 2
-                    mid_sub = F.adaptive_avg_pool1d(
+                    mid_feat = F.adaptive_avg_pool1d(
                         hidden_states[mid_idx].transpose(1, 2), output_size=n_steps
                     ).transpose(1, 2)
-                    top_sub = F.adaptive_avg_pool1d(
+                    top_feat = F.adaptive_avg_pool1d(
                         hidden_states[-1].transpose(1, 2), output_size=n_steps
                     ).transpose(1, 2)
+                else:
+                    mid_list: list[torch.Tensor | None] = [None] * wav_2d.shape[0]
+                    top_list: list[torch.Tensor | None] = [None] * wav_2d.shape[0]
+                    uncached_indices: list[int] = []
+                    uncached_keys: list[tuple[str, int, bytes]] = []
+                    model_id = str(getattr(self.cfg, "audio_name", "wavlm"))
 
-                    for local_j, (bi, ckey) in enumerate(zip(uncached_indices, uncached_keys)):
-                        m_j = mid_sub[local_j]
-                        t_j = top_sub[local_j]
-                        mid_list[bi] = m_j
-                        top_list[bi] = t_j
-                        _WAVLM_FROZEN_CACHE[ckey] = (m_j.detach().float().cpu(), t_j.detach().float().cpu())
-                        if len(_WAVLM_FROZEN_CACHE) > 768:
-                            _WAVLM_FROZEN_CACHE.popitem(last=False)
+                    for bi in range(wav_2d.shape[0]):
+                        w_cpu = wav_2d[bi].detach().float().cpu()
+                        stride = max(1, w_cpu.numel() // 128)
+                        sig = torch.cat(
+                            [w_cpu[::stride][:128], w_cpu.abs().mean().view(1), w_cpu.std(unbiased=False).view(1)]
+                        ).numpy().tobytes()
+                        ckey = (model_id, n_steps, sig)
+                        cached = _WAVLM_FROZEN_CACHE.get(ckey)
+                        if cached is not None:
+                            _WAVLM_FROZEN_CACHE.move_to_end(ckey)
+                            mid_list[bi] = cached[0].to(device=wav_2d.device)
+                            top_list[bi] = cached[1].to(device=wav_2d.device)
+                        else:
+                            uncached_indices.append(bi)
+                            uncached_keys.append(ckey)
 
-                mid_feat = torch.stack(mid_list, dim=0)  # type: ignore[arg-type]
-                top_feat = torch.stack(top_list, dim=0)  # type: ignore[arg-type]
+                    if uncached_indices:
+                        sub_wav = wav_2d[uncached_indices].float()
+                        wav_norm = (sub_wav - sub_wav.mean(dim=-1, keepdim=True)) / (
+                            sub_wav.std(dim=-1, keepdim=True, unbiased=False) + 1e-5
+                        )
+                        aud_dtype = next(self._hf_audio_model.parameters()).dtype
+                        outputs = self._hf_audio_model(
+                            input_values=wav_norm.to(dtype=aud_dtype),
+                            output_hidden_states=True,
+                        )
+                        hidden_states = outputs.hidden_states
+                        mid_idx = len(hidden_states) // 2
+                        mid_sub = F.adaptive_avg_pool1d(
+                            hidden_states[mid_idx].transpose(1, 2), output_size=n_steps
+                        ).transpose(1, 2)
+                        top_sub = F.adaptive_avg_pool1d(
+                            hidden_states[-1].transpose(1, 2), output_size=n_steps
+                        ).transpose(1, 2)
+
+                        for local_j, (bi, ckey) in enumerate(zip(uncached_indices, uncached_keys)):
+                            m_j = mid_sub[local_j]
+                            t_j = top_sub[local_j]
+                            mid_list[bi] = m_j
+                            top_list[bi] = t_j
+                            _WAVLM_FROZEN_CACHE[ckey] = (m_j.detach().float().cpu(), t_j.detach().float().cpu())
+                            if len(_WAVLM_FROZEN_CACHE) > 768:
+                                _WAVLM_FROZEN_CACHE.popitem(last=False)
+
+                    mid_feat = torch.stack(mid_list, dim=0)  # type: ignore[arg-type]
+                    top_feat = torch.stack(top_list, dim=0)  # type: ignore[arg-type]
         else:
             wav_in = wav_2d.unsqueeze(1)  # (B, 1, L_a)
             with torch.no_grad():

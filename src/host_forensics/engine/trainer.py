@@ -160,9 +160,14 @@ class HoSTTrainer:
         running: dict[str, float] = {}
         num_batches = 0
         total_steps = len(loader)
+        window_steps = 0
 
         for step_idx, batch in enumerate(loader):
             is_step_boundary = ((step_idx + 1) % accum == 0) or ((step_idx + 1) == total_steps)
+            if window_steps == 0:
+                rem = total_steps - step_idx
+                cur_window_size = min(accum, rem)
+            window_steps += 1
             sync_ctx = (
                 self.exec_model.no_sync()  # type: ignore[operator]
                 if (self.dist_runtime.enabled and not is_step_boundary)
@@ -185,7 +190,7 @@ class HoSTTrainer:
                         duration_sec=batch["duration_sec"],
                     )
                     loss_dict = self.criterion(out, targets)
-                    scaled_loss = loss_dict["loss_total"] / float(accum)
+                    scaled_loss = loss_dict["loss_total"] / float(cur_window_size)
 
                 scaled_loss.backward()
 
@@ -199,6 +204,7 @@ class HoSTTrainer:
                 self.optimizer.zero_grad(set_to_none=True)
                 # Auxiliary-loss-free non-differentiable expert bias update (loads already reduced across DDP ranks)
                 self.raw_model.step_moe_biases()
+                window_steps = 0
 
             for k, val in loss_dict.items():
                 running[k] = running.get(k, 0.0) + float(val.detach().item())
@@ -253,6 +259,65 @@ class HoSTTrainer:
             "audio_thresh": float(self.raw_model.calibrator.audio_thresh.item()),
         }
 
+    def _build_scheduler(
+        self, optimizer: torch.optim.Optimizer, total_epochs: int, base_lr: float, min_lr: float, warmup_epochs: int
+    ) -> torch.optim.lr_scheduler.LRScheduler:
+        warm = min(max(0, warmup_epochs), max(0, total_epochs - 1))
+        if warm > 0:
+            s_warm = torch.optim.lr_scheduler.LinearLR(
+                optimizer, start_factor=0.1, end_factor=1.0, total_iters=warm
+            )
+            s_cos = torch.optim.lr_scheduler.CosineAnnealingLR(
+                optimizer, T_max=max(1, total_epochs - warm), eta_min=min_lr
+            )
+            return torch.optim.lr_scheduler.SequentialLR(
+                optimizer, schedulers=[s_warm, s_cos], milestones=[warm]
+            )
+        return torch.optim.lr_scheduler.CosineAnnealingLR(
+            optimizer, T_max=max(1, total_epochs), eta_min=min_lr
+        )
+
+    @torch.inference_mode()
+    def evaluate_val_auroc(self, loader: DataLoader[dict[str, Any]]) -> float:
+        """Compute validation AUROC for checkpoint selection (rank-synced under DDP)."""
+        from host_forensics.metrics.evaluation import compute_auroc
+
+        self.raw_model.eval()
+        labels: list[float] = []
+        scores: list[float] = []
+        for batch in loader:
+            video = batch["video"].to(self.device, non_blocking=True)
+            audio = batch["audio"].to(self.device, non_blocking=True)
+            has_audio = batch["has_audio"].to(self.device, non_blocking=True)
+            with self._amp_context():
+                out = self.raw_model(
+                    video=video, audio=audio, has_audio=has_audio, duration_sec=batch["duration_sec"]
+                )
+            labels.extend(batch["targets"].video_label.tolist())
+            scores.extend(out.video_logit.detach().float().cpu().tolist())
+
+        if self.dist_runtime.enabled:
+            g_lbl: list[list[float]] = [None] * self.dist_runtime.world_size  # type: ignore[list-item]
+            g_scr: list[list[float]] = [None] * self.dist_runtime.world_size  # type: ignore[list-item]
+            dist.all_gather_object(g_lbl, labels)
+            dist.all_gather_object(g_scr, scores)
+            labels = [x for sub in g_lbl for x in sub]
+            scores = [x for sub in g_scr for x in sub]
+
+        return float(compute_auroc(labels, scores))
+
+    def _rebuild_ddp_if_needed(self) -> None:
+        """Re-wrap `raw_model` in DDP after changing parameter `requires_grad` flags between stages."""
+        if self.dist_runtime.enabled:
+            device_ids = [self.dist_runtime.local_rank] if self.device.type == "cuda" else None
+            self.exec_model = DDP(
+                self.raw_model,
+                device_ids=device_ids,
+                find_unused_parameters=True,
+            )
+        else:
+            self.exec_model = self.raw_model
+
     def run_two_stage_curriculum(
         self,
         stage1_loader: DataLoader[dict[str, Any]],
@@ -265,20 +330,40 @@ class HoSTTrainer:
         history: list[dict[str, Any]] = []
         s1_epochs = max(1, self.cfg.train.epochs_stage1)
         s1_ckpt_path = (Path(output_dir) / "host_moe_stage1.pt") if output_dir else None
+        best_val_auroc = -1.0
+        best_state: dict[str, torch.Tensor] | None = None
 
         if resume_stage1 and s1_ckpt_path is not None and s1_ckpt_path.exists():
             ckpt_s1 = torch.load(s1_ckpt_path, map_location=self.device, weights_only=False)
             self.raw_model.load_state_dict(ckpt_s1["model_state_dict"], strict=True)
             history.append({"stage": 1, "epoch": s1_epochs, "resumed_from_stage1": 1.0})
         else:
-            scheduler_s1 = torch.optim.lr_scheduler.CosineAnnealingLR(
-                self.optimizer, T_max=s1_epochs, eta_min=self.cfg.train.lr * 0.05
+            scheduler_s1 = self._build_scheduler(
+                self.optimizer,
+                total_epochs=s1_epochs,
+                base_lr=self.cfg.train.lr,
+                min_lr=self.cfg.train.lr * 0.05,
+                warmup_epochs=self.cfg.train.warmup_epochs,
             )
 
             for ep in range(1, s1_epochs + 1):
                 losses = self.train_one_epoch(stage1_loader, epoch_idx=ep)
                 scheduler_s1.step()
-                history.append({"stage": 1, "epoch": ep, **losses})
+                val_auc = self.evaluate_val_auroc(val_loader)
+                history.append({"stage": 1, "epoch": ep, "val_auroc": round(val_auc, 4), **losses})
+                if self.dist_runtime.is_main:
+                    print(
+                        f"  [HoSTTrainer] Stage 1 Epoch {ep}/{s1_epochs} "
+                        f"val_auroc={100.0 * val_auc:.2f}% loss_tot={losses.get('loss_total', 0.0):.4f} "
+                        f"cls={losses.get('loss_cls', 0.0):.4f} align={losses.get('loss_host_align', 0.0):.4f}",
+                        flush=True,
+                    )
+                if val_auc >= best_val_auroc:
+                    best_val_auroc = val_auc
+                    best_state = {k: v.detach().cpu().clone() for k, v in self.raw_model.state_dict().items()}
+
+            if best_state is not None and s1_epochs > 1:
+                self.raw_model.load_state_dict(best_state, strict=True)
 
             if s1_ckpt_path is not None and self.dist_runtime.is_main:
                 s1_ckpt_path.parent.mkdir(parents=True, exist_ok=True)
@@ -296,6 +381,9 @@ class HoSTTrainer:
                     param.requires_grad_(False)
                     frozen_in_s2.append(param)
 
+            # Rebuild DDP reducer after mutating `requires_grad` flags to keep gradient buckets valid
+            self._rebuild_ddp_if_needed()
+
             s2_params = [p for p in self.raw_model.parameters() if p.requires_grad]
             self.optimizer = _build_adamw(
                 s2_params,
@@ -303,8 +391,12 @@ class HoSTTrainer:
                 weight_decay=self.cfg.train.weight_decay,
                 device=self.device,
             )
-            scheduler_s2 = torch.optim.lr_scheduler.CosineAnnealingLR(
-                self.optimizer, T_max=s2_epochs, eta_min=self.cfg.train.lr * 0.02
+            scheduler_s2 = self._build_scheduler(
+                self.optimizer,
+                total_epochs=s2_epochs,
+                base_lr=self.cfg.train.lr * 0.2,
+                min_lr=self.cfg.train.lr * 0.02,
+                warmup_epochs=0,
             )
 
             for ep in range(1, s2_epochs + 1):
@@ -314,6 +406,7 @@ class HoSTTrainer:
 
             for param in frozen_in_s2:
                 param.requires_grad_(True)
+            self._rebuild_ddp_if_needed()
 
         cal_info = self.calibrate_on_pristine(val_loader)
         ckpt_file: str | None = None

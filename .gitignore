@@ -11,6 +11,7 @@ build/
 /checkpoints/
 /data/
 /eval_results/
+/demo/generated/
 *.pt
 
 # LaTeX build intermediates (keep main.tex, references.bib, main.pdf, figures/poc_results.json)

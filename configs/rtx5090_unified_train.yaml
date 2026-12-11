@@ -12,11 +12,13 @@ backbone:
   adapted_layers: [4, 8, 12, 16, 20, 24]
   use_ortho_lora: true
   lora_rank: 16
-  principal_subspace_rank: 64
+  principal_subspace_rank: 512
+  grad_checkpointing: true
   audio_name: microsoft/wavlm-large
   audio_embed_dim: 1024
   audio_stride_sec: 0.25
   sample_rate: 16000
+  enable_audio_cache: false
 
 mn_stem:
   bayar_channels: 12
@@ -38,6 +40,7 @@ shdc:
   anchor_hidden_dim: 256
   sharpening_beta: 2.0
   eps: 1.0e-05
+  strict_affine_invariance: true
 
 readout:
   hidden_dim: 256
@@ -68,6 +71,7 @@ train:
   num_frames: 16
   clip_duration_sec: 4.0
   lr: 0.0003
+  warmup_epochs: 1
   weight_decay: 0.0005
   epochs_stage1: 10
   epochs_stage2_highres: 4

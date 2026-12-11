@@ -155,6 +155,35 @@ def test_spatial_grounding_and_manifest_trainer_pipeline(tmp_path: Path) -> None
     seg_metrics = compute_spatial_grounding_metrics(pred_perfect, gt)
     assert seg_metrics["miou"] == 1.0
     assert seg_metrics["j_and_f"] == 1.0
+    assert seg_metrics["pristine_fp_area"] == 0.0
+
+    # Regression: an all-zero dummy predictor must NOT get inflated mIoU from pristine all-zero clips!
+    pred_zeros = np.zeros_like(gt)
+    seg_zero = compute_spatial_grounding_metrics(pred_zeros, gt)
+    assert seg_zero["miou"] == 0.0
+    assert seg_zero["pristine_fp_area"] == 0.0
+
+    # Regression: audio-only fake must NOT penalize pristine visual anchors as fake!
+    cfg_reg = _build_compact_smoke_config()
+    model_reg = HoSTForensicsModel(cfg_reg)
+    crit_reg = HeterogeneousForensicLoss(cfg_reg.loss, patch_size=cfg_reg.backbone.patch_size)
+    out_reg = model_reg(
+        video=torch.randn(2, 4, 3, 128, 128),
+        audio=torch.randn(2, 32000),
+        has_audio=torch.tensor([True, True]),
+        duration_sec=2.0,
+    )
+    # Sample 0: clean, Sample 1: audio-only splice (visual_label=0, audio_label=1, no mask)
+    t_audio_only = BatchTargets(
+        video_label=torch.tensor([0.0, 1.0]),
+        visual_label=torch.tensor([0.0, 0.0]),
+        audio_label=torch.tensor([0.0, 1.0]),
+        has_mask_gt=torch.tensor([False, False]),
+        audio_intervals=[[], [(0.5, 1.5)]],
+        has_audio_tfl_gt=torch.tensor([True, True]),
+    )
+    losses_ao = crit_reg(out_reg, t_audio_only)
+    assert torch.isfinite(losses_ao["loss_anchor"]) and losses_ao["loss_anchor"].item() > 0.0
 
     # Build a tiny on-disk JSONL manifest + tensor files to verify UnifiedForensicManifestDataset & HoSTTrainer
     cfg = _build_compact_smoke_config()

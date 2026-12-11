@@ -97,7 +97,7 @@ def run_exp1_shdc_depolarization() -> dict[str, object]:
     )
 
     for _ in range(100):
-        out_s = shdc(z_train, strict_affine_invariance=True)
+        out_s = shdc(z_train)
         scores_s = shdc_pool(out_s.tokens).squeeze(-1) + (1.0 - out_s.anchor_probs)
         w_s = torch.softmax(scores_s, dim=-1)
         vid_feat_s = torch.einsum("bm,bmd->bd", w_s, out_s.tokens)
@@ -110,7 +110,7 @@ def run_exp1_shdc_depolarization() -> dict[str, object]:
         opt_shdc.step()
 
     with torch.no_grad():
-        val_s = shdc(z_val_real, strict_affine_invariance=True)
+        val_s = shdc(z_val_real)
         val_w = torch.softmax(shdc_pool(val_s.tokens).squeeze(-1) + (1.0 - val_s.anchor_probs), dim=-1)
         val_v_logits = shdc_head(torch.einsum("bm,bmd->bd", val_w, val_s.tokens)).squeeze(-1)
         calibrator.fit(val_v_logits)
@@ -144,8 +144,8 @@ def run_exp1_shdc_depolarization() -> dict[str, object]:
             naive_all_y.extend(yd.tolist())
             naive_all_p.extend(n_prob)
 
-            # SHDC + Pristine Calibrator probs
-            s_out = shdc(zd, strict_affine_invariance=True)
+            # SHDC + Pristine Calibrator probs (using default strict_affine_invariance=True)
+            s_out = shdc(zd)
             ws = torch.softmax(shdc_pool(s_out.tokens).squeeze(-1) + (1.0 - s_out.anchor_probs), dim=-1)
             s_log = shdc_head(torch.einsum("bm,bmd->bd", ws, s_out.tokens)).squeeze(-1)
             s_prob_t, _ = calibrator.calibrate_decisions(
@@ -269,16 +269,11 @@ def run_exp3_mn_stem_object_removal_snr() -> dict[str, float]:
             rgb_mean_vec = rgb_patches.mean(dim=-1)  # (T, P)
             rgb_dev = (rgb_mean_vec - rgb_mean_vec.mean(dim=-1, keepdim=True)).abs().mean(dim=0)
 
-            # Method 2: MN-Stem zero-DC Bayar/SRM + Local Cost-Volume Motion Residual deviation from host median
-            # Note: examine pre-LayerNorm `to_patch_tokens` energy + cost-volume residual contrast
-            frames = clip
-            noise_raw = torch.cat([stem.bayar(frames), stem.srm(frames)], dim=1)
-            # Patch-wise high-pass forensic energy deficit/anomaly relative to host median
-            noise_p = rearrange(noise_raw.abs(), "t c (hp p1) (wp p2) -> t (hp wp) (c p1 p2)", p1=patch, p2=patch).mean(
-                dim=-1
-            )
-            host_med = noise_p.median(dim=-1, keepdim=True).values
-            mn_dev = (noise_p - host_med).abs().mean(dim=0)
+            # Method 2: End-to-end MN-Stem forward pass (testing the ACTUAL `stem(clip)` output tokens!)
+            res_tokens, _ = stem(clip.unsqueeze(0))  # (1, T, P, D)
+            res_t = res_tokens.squeeze(0).float()    # (T, P, D)
+            host_med = res_t.median(dim=1, keepdim=True).values  # (T, 1, D)
+            mn_dev = (res_t - host_med).norm(p=2, dim=-1).mean(dim=0)  # (P,)
 
             rgb_patch_scores.extend(rgb_dev.tolist())
             mn_patch_scores.extend(mn_dev.tolist())

@@ -101,20 +101,67 @@ def test_bias_balanced_topk_router_updates_without_aux_loss() -> None:
 
 def test_shdc_channelwise_affine_shift_invariance() -> None:
     torch.manual_seed(3)
-    shdc = SelfReferentialHostConditioning(dim=32, cfg=SHDCConfig(anchor_hidden_dim=32, sharpening_beta=2.0))
-    shdc.eval()
+    # 1. Verify Dual-Host-Norm default: anchor_probs and diff_tokens are strictly per-channel affine-invariant,
+    #    and output tokens are strictly invariant to arbitrary channel shifts + uniform scale!
+    shdc_dual = SelfReferentialHostConditioning(dim=32, cfg=SHDCConfig(anchor_hidden_dim=32, sharpening_beta=2.0))
+    shdc_dual.eval()
 
     z = torch.randn(2, 4, 16, 32)
-    # Arbitrary positive per-sample, per-channel scale a > 0 and arbitrary shift b
     scale = torch.empty(2, 1, 1, 32).uniform_(0.6, 3.2)
     shift = torch.empty(2, 1, 1, 32).uniform_(-8.0, 8.0)
     z_transformed = z * scale + shift
 
-    out_orig = shdc(z, strict_affine_invariance=True)
-    out_aff = shdc(z_transformed, strict_affine_invariance=True)
-
+    out_orig = shdc_dual(z)
+    out_aff = shdc_dual(z_transformed)
     assert torch.allclose(out_orig.anchor_probs, out_aff.anchor_probs, atol=1e-5)
-    assert torch.allclose(out_orig.tokens, out_aff.tokens, atol=1e-5)
+    assert out_orig.diff_tokens is not None and out_aff.diff_tokens is not None
+    assert torch.allclose(out_orig.diff_tokens, out_aff.diff_tokens, atol=1e-5)
+
+    # Uniform scale + arbitrary per-channel shift leaves Dual-Host-Norm output tokens 100% invariant
+    z_uni = z * 2.3 + shift
+    out_uni = shdc_dual(z_uni)
+    assert torch.allclose(out_orig.tokens, out_uni.tokens, atol=1e-5)
+
+    # 2. Verify strict_affine_invariance=True mode leaves output tokens 100% invariant to per-channel scale+shift
+    shdc_strict = SelfReferentialHostConditioning(
+        dim=32, cfg=SHDCConfig(anchor_hidden_dim=32, sharpening_beta=2.0, strict_affine_invariance=True)
+    )
+    shdc_strict.eval()
+    s_orig = shdc_strict(z)
+    s_aff = shdc_strict(z_transformed)
+    assert torch.allclose(s_orig.tokens, s_aff.tokens, atol=1e-5)
+
+
+def test_mn_stem_end_to_end_preserves_object_removal_contrast() -> None:
+    import torch.nn.functional as F
+    from host_forensics.config import MNStemConfig
+    from host_forensics.metrics.evaluation import compute_auroc
+    from host_forensics.models.mn_stem import MotionNoiseResidualStem
+
+    torch.manual_seed(303)
+    stem = MotionNoiseResidualStem(
+        MNStemConfig(bayar_channels=12, srm_channels=9, shallow_feat_channels=24, corr_radius=1, out_dim=64),
+        patch_size=16,
+    )
+    stem.eval()
+
+    low_freq = F.interpolate(torch.randn(1, 3, 16, 16), size=(128, 128), mode="bicubic", align_corners=False)
+    clip = low_freq.repeat(4, 1, 1, 1) + torch.randn(4, 3, 128, 128) * 0.09
+    inpainted = F.avg_pool2d(clip[0:1, :, 32:96, 32:96], kernel_size=7, stride=1, padding=3).repeat(4, 1, 1, 1)
+    clip[:, :, 32:96, 32:96] = inpainted
+
+    gt_mask = torch.zeros(128, 128)
+    gt_mask[32:96, 32:96] = 1.0
+    gt_patch = gt_mask.unfold(0, 16, 16).unfold(1, 16, 16).mean(dim=(-1, -2)).reshape(-1)
+
+    with torch.no_grad():
+        res_tokens, _ = stem(clip.unsqueeze(0))
+        res_t = res_tokens.squeeze(0).float()
+        med = res_t.median(dim=1, keepdim=True).values
+        patch_scores = (res_t - med).norm(p=2, dim=-1).mean(dim=0)
+
+    auroc = compute_auroc((gt_patch > 0.5).float().tolist(), patch_scores.tolist())
+    assert auroc > 0.90, f"Expected end-to-end MN-Stem AUROC > 0.90, got {auroc:.4f}"
 
 
 def test_host_model_end_to_end_audiovisual_and_silent_fallback(tmp_path: Path) -> None:

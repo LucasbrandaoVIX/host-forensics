@@ -16,7 +16,7 @@ from host_forensics.data.datasets import (
     build_optimized_dataloader,
     forensic_collate_fn,
 )
-from host_forensics.data.transforms import CompoundDegradationAndLaundering
+from host_forensics.data.transforms import AudioDegradation, CompoundDegradationAndLaundering
 from host_forensics.engine.trainer import (
     HoSTTrainer,
     cleanup_distributed_if_needed,
@@ -227,7 +227,9 @@ def cmd_train(args: argparse.Namespace) -> int:
         augment = CompoundDegradationAndLaundering(
             degradation_prob=cfg.train.compound_degradation_prob,
             symmetric_laundering_prob=cfg.train.symmetric_laundering_prob,
+            imagenet_normalized=True,
         )
+        audio_augment = AudioDegradation(degradation_prob=min(0.40, cfg.train.compound_degradation_prob))
         train_ds = UnifiedForensicManifestDataset(
             manifest_path=args.train_manifest,
             num_frames=cfg.train.num_frames,
@@ -235,6 +237,7 @@ def cmd_train(args: argparse.Namespace) -> int:
             sample_rate=cfg.backbone.sample_rate,
             clip_duration_sec=cfg.train.clip_duration_sec,
             augment=augment,
+            audio_augment=audio_augment,
         )
         val_ds = UnifiedForensicManifestDataset(
             manifest_path=args.val_manifest,
@@ -275,6 +278,7 @@ def cmd_train(args: argparse.Namespace) -> int:
                 sample_rate=cfg.backbone.sample_rate,
                 clip_duration_sec=cfg.train.clip_duration_sec,
                 augment=augment,
+                audio_augment=audio_augment,
             )
             stage2_loader = build_optimized_dataloader(
                 dataset=stage2_ds,

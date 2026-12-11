@@ -28,7 +28,7 @@ from typing import Any
 import torch
 from torch.utils.data import Dataset
 
-from host_forensics.data.transforms import CompoundDegradationAndLaundering
+from host_forensics.data.transforms import AudioDegradation, CompoundDegradationAndLaundering, SelfBlendedVideoAug
 from host_forensics.losses.forensic_losses import BatchTargets
 
 
@@ -43,6 +43,8 @@ class UnifiedForensicManifestDataset(Dataset[dict[str, Any]]):
         sample_rate: int = 16000,
         clip_duration_sec: float = 4.0,
         augment: CompoundDegradationAndLaundering | None = None,
+        audio_augment: AudioDegradation | None = None,
+        sbv_augment: SelfBlendedVideoAug | None = None,
     ) -> None:
         super().__init__()
         self.manifest_path = Path(manifest_path)
@@ -51,6 +53,8 @@ class UnifiedForensicManifestDataset(Dataset[dict[str, Any]]):
         self.audio_len = int(round(sample_rate * clip_duration_sec))
         self.clip_duration_sec = clip_duration_sec
         self.augment = augment
+        self.audio_augment = audio_augment
+        self.sbv_augment = sbv_augment
 
         with open(self.manifest_path, "r", encoding="utf-8") as f:
             self.records: list[dict[str, Any]] = [
@@ -63,16 +67,23 @@ class UnifiedForensicManifestDataset(Dataset[dict[str, Any]]):
     def __getitem__(self, idx: int) -> dict[str, Any]:
         rec = self.records[idx]
         video: torch.Tensor = torch.load(rec["video_tensor_pt"], map_location="cpu", weights_only=True).float()
+        if video.shape[0] != self.num_frames:
+            t_idx = torch.linspace(0, video.shape[0] - 1, self.num_frames).round().long()
+            video = video[t_idx]
         if video.shape[-2] != self.img_size or video.shape[-1] != self.img_size:
             video = torch.nn.functional.interpolate(
                 video, size=(self.img_size, self.img_size), mode="bilinear", align_corners=False
             )
-        if self.augment is not None:
-            video = self.augment(video)
 
         has_audio = bool(rec.get("has_audio", False)) and bool(rec.get("audio_tensor_pt"))
         if has_audio:
-            audio = torch.load(rec["audio_tensor_pt"], map_location="cpu", weights_only=True).float()
+            audio = torch.load(rec["audio_tensor_pt"], map_location="cpu", weights_only=True).float().reshape(-1)
+            if audio.numel() < self.audio_len:
+                audio = torch.nn.functional.pad(audio, (0, self.audio_len - audio.numel()))
+            elif audio.numel() > self.audio_len:
+                audio = audio[: self.audio_len]
+            if self.audio_augment is not None:
+                audio = self.audio_augment(audio)
         else:
             audio = torch.zeros(self.audio_len, dtype=torch.float32)
 
@@ -81,26 +92,47 @@ class UnifiedForensicManifestDataset(Dataset[dict[str, Any]]):
             gt_mask = torch.load(rec["mask_tensor_pt"], map_location="cpu", weights_only=True).float()
             if gt_mask.ndim == 4 and gt_mask.shape[1] == 1:
                 gt_mask = gt_mask.squeeze(1)
+            if gt_mask.shape[0] != self.num_frames:
+                m_idx = torch.linspace(0, gt_mask.shape[0] - 1, self.num_frames).round().long()
+                gt_mask = gt_mask[m_idx]
             if gt_mask.shape[-2] != self.img_size or gt_mask.shape[-1] != self.img_size:
                 gt_mask = torch.nn.functional.interpolate(
                     gt_mask.unsqueeze(1), size=(self.img_size, self.img_size), mode="nearest"
                 ).squeeze(1)
         else:
-            gt_mask = torch.zeros(video.shape[0], video.shape[-2], video.shape[-1], dtype=torch.float32)
+            gt_mask = torch.zeros(self.num_frames, self.img_size, self.img_size, dtype=torch.float32)
 
+        vid_label = float(rec["video_label"])
+        vis_label = float(rec.get("visual_label", rec["video_label"]))
+        aud_label = float(rec.get("audio_label", 0.0))
         raw_viv = rec.get("visual_intervals")
         raw_aiv = rec.get("audio_intervals")
         vis_iv = [tuple(map(float, seg)) for seg in (raw_viv or [])]
         aud_iv = [tuple(map(float, seg)) for seg in (raw_aiv or [])]
+
+        # Optional online Self-Blended Video (SBV/SBI) pseudo-fake synthesis strictly on authentic clips
+        if self.sbv_augment is not None and vid_label < 0.5 and vis_label < 0.5:
+            video_sbv, mask_sbv, applied = self.sbv_augment(video)
+            if applied:
+                video = video_sbv
+                gt_mask = mask_sbv
+                has_mask = True
+                vid_label = 1.0
+                vis_label = 1.0
+                vis_iv = [(0.0, float(rec.get("duration_sec", self.clip_duration_sec)))]
+                raw_viv = vis_iv
+
+        if self.augment is not None:
+            video = self.augment(video)
 
         return {
             "video": video,
             "audio": audio,
             "has_audio": has_audio,
             "duration_sec": float(rec.get("duration_sec", self.clip_duration_sec)),
-            "video_label": float(rec["video_label"]),
-            "visual_label": float(rec.get("visual_label", rec["video_label"])),
-            "audio_label": float(rec.get("audio_label", 0.0)),
+            "video_label": vid_label,
+            "visual_label": vis_label,
+            "audio_label": aud_label,
             "gt_mask": gt_mask,
             "has_mask_gt": has_mask,
             "visual_intervals": vis_iv,
@@ -245,6 +277,7 @@ def forensic_collate_fn(batch: list[dict[str, Any]]) -> dict[str, Any]:
         "audio": audios,
         "has_audio": has_audio,
         "duration_sec": float(batch[0]["duration_sec"]),
+        "durations_sec": [float(item["duration_sec"]) for item in batch],
         "targets": targets,
         "domains": [item["domain"] for item in batch],
     }
@@ -275,6 +308,16 @@ def build_optimized_dataloader(
         resolved_workers = max(0, min(num_workers, os.cpu_count() or 2))
     else:
         resolved_workers = max(0, num_workers)
+
+    # Guard against small container `/dev/shm` (e.g. default 64MB Docker shm) which stalls CUDA IPC workers
+    if is_cuda and resolved_workers > 0 and os.path.isdir("/dev/shm"):
+        try:
+            st = os.statvfs("/dev/shm")
+            shm_free_mb = (st.f_bavail * st.f_frsize) / (1024 * 1024)
+            if shm_free_mb < 512.0:
+                resolved_workers = 0
+        except OSError:
+            pass
 
     sampler = DistributedSampler(dataset, shuffle=shuffle, drop_last=drop_last) if distributed else None
     use_pin = bool(pin_memory and is_cuda)

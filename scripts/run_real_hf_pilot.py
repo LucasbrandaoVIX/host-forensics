@@ -39,8 +39,8 @@ from huggingface_hub import HfApi, hf_hub_download
 
 from host_forensics.config import HoSTConfig
 from host_forensics.data.datasets import UnifiedForensicManifestDataset, build_optimized_dataloader
-from host_forensics.data.transforms import CompoundDegradationAndLaundering
-from host_forensics.data.video_io import IMAGENET_MEAN, IMAGENET_STD, extract_video_and_audio_ffmpeg
+from host_forensics.data.transforms import AudioDegradation, CompoundDegradationAndLaundering
+from host_forensics.data.video_io import IMAGENET_MEAN, IMAGENET_STD, _resolve_media_bin, extract_video_and_audio_ffmpeg
 from host_forensics.engine.trainer import HoSTTrainer
 from host_forensics.metrics.evaluation import (
     compute_auroc,
@@ -72,7 +72,7 @@ def _decode_native_512x288_u8(
     """Decode `num_frames` RGB frames at native 16:9 `512x288` aspect as compact `(T, 3, H, W)` uint8."""
     fps = max(1.0, num_frames / max(duration_sec, 0.25))
     cmd = [
-        "ffmpeg",
+        _resolve_media_bin("ffmpeg"),
         "-v",
         "error",
         "-t",
@@ -166,7 +166,7 @@ def _crop_to_square_01(
 def _decode_audio_flac(path: str, sample_rate: int = 16000, duration_sec: float = 2.0) -> torch.Tensor:
     target_len = int(round(sample_rate * duration_sec))
     cmd = [
-        "ffmpeg",
+        _resolve_media_bin("ffmpeg"),
         "-v",
         "error",
         "-t",
@@ -204,7 +204,7 @@ def _reencode_h264_frames(frames_01: torch.Tensor, crf: int = 35) -> torch.Tenso
     raw_in = (frames_01.clamp(0.0, 1.0).permute(0, 2, 3, 1).numpy() * 255.0).astype(np.uint8).tobytes()
     with tempfile.NamedTemporaryFile(suffix=".mp4", delete=True) as tmp:
         enc_cmd = [
-            "ffmpeg",
+            _resolve_media_bin("ffmpeg"),
             "-y",
             "-v",
             "error",
@@ -230,7 +230,7 @@ def _reencode_h264_frames(frames_01: torch.Tensor, crf: int = 35) -> torch.Tenso
         ]
         subprocess.run(enc_cmd, input=raw_in, capture_output=True, check=True)
         dec_cmd = [
-            "ffmpeg",
+            _resolve_media_bin("ffmpeg"),
             "-v",
             "error",
             "-i",
@@ -643,16 +643,18 @@ def build_real_pilot_manifests(
             clip_mask = _paired_faceswap_mask(r_aligned, s_rgb)
             v_int = [[0.0, duration_sec]]
         else:
-            # Partial temporal face-swap splice inside authentic host video
+            # Partial temporal face-swap splice inside authentic host video (randomized interval, no fixed shortcut!)
             box_r = subject_boxes[r_rel]
             r_rgb = _get_cropped(r_rel, box=box_r)
             s_aligned = _get_cropped(s_rel, box=box_r)
             full_mask = _paired_faceswap_mask(r_rgb, s_aligned)
             clip_rgb = r_rgb.clone()
             clip_mask = torch.zeros_like(full_mask)
-            clip_rgb[1:5] = s_aligned[1:5]
-            clip_mask[1:5] = full_mask[1:5]
-            v_int = [[round(duration_sec * 1 / num_frames, 3), round(duration_sec * 5 / num_frames, 3)]]
+            f0 = rng.randint(0, max(0, num_frames - 3))
+            f1 = rng.randint(f0 + 2, num_frames)
+            clip_rgb[f0:f1] = s_aligned[f0:f1]
+            clip_mask[f0:f1] = full_mask[f0:f1]
+            v_int = [[round(duration_sec * f0 / num_frames, 3), round(duration_sec * f1 / num_frames, 3)]]
         has_a = (idx % 3 != 2)
         a_wav = decoded_wav[aud_r_train[(idx + 16) % len(aud_r_train)]]
         rec = _save_record(
@@ -802,7 +804,7 @@ def build_real_pilot_manifests(
                 True, 0, 0, 0, z_mask, [], [], "avsplice", dom, "clean",
             )
         )
-        # Visual-only (partial temporal swap + clean speech)
+        # Visual-only (partial temporal swap + clean speech, randomized splice boundaries)
         r_rel, s_rel = test_pairs[18 + idx]
         box_r = subject_boxes[r_rel]
         r_rgb = _get_cropped(r_rel, box=box_r)
@@ -810,9 +812,11 @@ def build_real_pilot_manifests(
         fm = _paired_faceswap_mask(r_rgb, s_aligned)
         part_rgb = r_rgb.clone()
         part_m = torch.zeros_like(fm)
-        part_rgb[1:5] = s_aligned[1:5]
-        part_m[1:5] = fm[1:5]
-        v_int = [[round(duration_sec * 1 / num_frames, 3), round(duration_sec * 5 / num_frames, 3)]]
+        f0 = rng.randint(0, max(0, num_frames - 3))
+        f1 = rng.randint(f0 + 2, num_frames)
+        part_rgb[f0:f1] = s_aligned[f0:f1]
+        part_m[f0:f1] = fm[f0:f1]
+        v_int = [[round(duration_sec * f0 / num_frames, 3), round(duration_sec * f1 / num_frames, 3)]]
         av_test_rows.append(
             _save_record(
                 part_rgb,
@@ -1072,11 +1076,15 @@ def build_variants(base_cfg: HoSTConfig) -> list[tuple[str, str, HoSTConfig]]:
 def export_latex_pilot_table(results: dict[str, Any], out_tex: Path) -> None:
     """Write a clean booktabs LaTeX table summarizing all 5 variants across all 4 real benchmarks."""
     out_tex.parent.mkdir(parents=True, exist_ok=True)
+    p0 = results["variants"][0]["parameters"]
+    tot_m = p0["total_params"] / 1e6
+    trn_m = p0["trainable_params"] / 1e6
+    trn_pct = p0["trainable_pct"]
     lines = [
         "% Auto-generated by scripts/run_real_hf_pilot.py",
         r"\begin{table*}[t]",
         r"\centering",
-        r"\caption{\textbf{End-to-End Real-Media Foundation Pilot \& Five-Variant Ablation} using frozen \texttt{facebook/dino-vits16} + \texttt{microsoft/wavlm-base-plus} ($123.4\text{M}$ total, $7.20\text{M}$ [$5.83\%$] trainable) trained on $64$ identity-disjoint Stage-1 clips + $28$ Stage-2 clips (\texttt{Celeb-DF-v2}, \texttt{YouTube-real}, and cloned speech) and evaluated zero-shot under a single pristine-calibrated threshold across four multi-domain benchmarks (\texttt{HQ}, \texttt{H.264 CRF-35}, and \texttt{Restored/Laundered}).}",
+        rf"\caption{{\textbf{{End-to-End Real-Media Foundation Pilot \& Five-Variant Ablation}} using frozen \texttt{{facebook/dino-vits16}} + \texttt{{microsoft/wavlm-base-plus}} (${tot_m:.1f}\text{{M}}$ total, ${trn_m:.2f}\text{{M}}$ [${trn_pct:.2f}\%$] trainable) trained on $64$ identity-disjoint Stage-1 clips + $28$ Stage-2 clips with randomized splice timestamps and evaluated zero-shot under a single conformal pristine-calibrated threshold (manipulated-only spatial mIoU).}}",
         r"\label{tab:real_hf_pilot}",
         r"\vspace{2pt}",
         r"\resizebox{\textwidth}{!}{%",
@@ -1184,6 +1192,11 @@ def main() -> None:
     )
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    base_cfg.backbone.enable_audio_cache = (device.type == "cpu")
+    if device.type == "cuda":
+        base_cfg.train.precision = "bf16"
+        base_cfg.train.pin_memory = True
+        base_cfg.train.num_workers = 4
     variants = build_variants(base_cfg)
 
     existing_by_slug: dict[str, dict[str, Any]] = {}
@@ -1204,7 +1217,8 @@ def main() -> None:
 
         print(f"\n==================== [{v_idx}/{len(variants)}] {label} ({slug}) ====================", flush=True)
         model = HoSTForensicsModel(cfg)
-        _warm_or_load_wavlm_cache(model, data_root, device)
+        if device.type == "cpu":
+            _warm_or_load_wavlm_cache(model, data_root, device)
 
         # Re-seed right after cache warm-up so training RNG is 100% deterministic across variants
         torch.manual_seed(42)
@@ -1227,7 +1241,9 @@ def main() -> None:
             augment = CompoundDegradationAndLaundering(
                 degradation_prob=cfg.train.compound_degradation_prob,
                 symmetric_laundering_prob=cfg.train.symmetric_laundering_prob,
+                imagenet_normalized=True,
             )
+            audio_aug = AudioDegradation(degradation_prob=0.35)
             s1_ds = UnifiedForensicManifestDataset(
                 manifest_path=manifests["train_stage1"],
                 num_frames=cfg.train.num_frames,
@@ -1235,6 +1251,7 @@ def main() -> None:
                 sample_rate=cfg.backbone.sample_rate,
                 clip_duration_sec=cfg.train.clip_duration_sec,
                 augment=augment,
+                audio_augment=audio_aug,
             )
             s2_ds = UnifiedForensicManifestDataset(
                 manifest_path=manifests["train_stage2"],
@@ -1243,6 +1260,7 @@ def main() -> None:
                 sample_rate=cfg.backbone.sample_rate,
                 clip_duration_sec=cfg.train.clip_duration_sec,
                 augment=augment,
+                audio_augment=audio_aug,
             )
             val_ds = UnifiedForensicManifestDataset(
                 manifest_path=manifests["val"],

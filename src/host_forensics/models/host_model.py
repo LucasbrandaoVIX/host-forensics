@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import math
 import torch
 import torch.nn as nn
+from torch.utils.checkpoint import checkpoint as grad_checkpoint
 
 from host_forensics.config import HoSTConfig
 from host_forensics.models.backbones import FrozenAudioBackbone, MultiPriorVisualBackbone
@@ -60,16 +62,20 @@ class PristineQuantileCalibrator(nn.Module):
         pristine_visual_logits: torch.Tensor,
         pristine_audio_logits: torch.Tensor | None = None,
     ) -> None:
-        q = 1.0 - self.far_budget
         v_clean = pristine_visual_logits.detach().float().flatten()
         if v_clean.numel() == 0:
             raise ValueError("pristine_visual_logits cannot be empty for calibration.")
-        self.visual_thresh.copy_(torch.quantile(v_clean, q))
+        # Finite-sample conformal quantile: ceil((1 - delta) * (n + 1)) / n bounds realized FAR <= delta
+        n_v = v_clean.numel()
+        q_v = min(1.0, math.ceil((1.0 - self.far_budget) * (n_v + 1)) / float(n_v))
+        self.visual_thresh.copy_(torch.quantile(v_clean, q_v, interpolation="higher"))
         self.visual_scale.copy_(v_clean.std(unbiased=False).clamp(min=0.25))
 
         if pristine_audio_logits is not None and pristine_audio_logits.numel() > 0:
             a_clean = pristine_audio_logits.detach().float().flatten()
-            self.audio_thresh.copy_(torch.quantile(a_clean, q))
+            n_a = a_clean.numel()
+            q_a = min(1.0, math.ceil((1.0 - self.far_budget) * (n_a + 1)) / float(n_a))
+            self.audio_thresh.copy_(torch.quantile(a_clean, q_a, interpolation="higher"))
             self.audio_scale.copy_(a_clean.std(unbiased=False).clamp(min=0.25))
 
         self.is_calibrated.fill_(True)
@@ -145,8 +151,13 @@ class HoSTForensicsModel(nn.Module):
             dropout_prob=self.cfg.train.modality_dropout_prob,
         )
 
-        # Attention pooling from spatial patches -> frame-level sequence for Visual Pyramid
+        # Attention pooling + affine-invariant frame anomaly evidence summary for Visual Pyramid
         self.spatial_anomaly_pool = nn.Linear(self.cfg.backbone.visual_embed_dim, 1)
+        self.evidence_proj = nn.Sequential(
+            nn.Linear(6, self.cfg.readout.hidden_dim),
+            nn.GELU(),
+            nn.Linear(self.cfg.readout.hidden_dim, self.cfg.backbone.visual_embed_dim),
+        )
 
         # 6. Modality-Separated Multi-Scale Temporal Pyramid Decoders (D_v and D_a)
         self.visual_pyramid = MultiScaleTemporalPyramidDecoder(
@@ -198,7 +209,11 @@ class HoSTForensicsModel(nn.Module):
             has_aud_bool = has_audio.to(device=video.device, dtype=torch.bool)
 
         # Step 1: Extract Motion-Noise Forensic Residuals + Multi-Layer Adapted Visual Tokens
-        res_mn, mn_skip_qtr = self.mn_stem(video)
+        use_ckpt = bool(self.cfg.backbone.grad_checkpointing) and self.training
+        if use_ckpt:
+            res_mn, mn_skip_qtr = grad_checkpoint(self.mn_stem, video, use_reentrant=False)
+        else:
+            res_mn, mn_skip_qtr = self.mn_stem(video)
         vis_tokens, vit_skip_tokens = self.visual_backbone(video, res_mn)
 
         # Step 2: Visual Self-Referential Host-Prototype Differential Conditioning
@@ -228,12 +243,40 @@ class HoSTForensicsModel(nn.Module):
             has_audio=has_aud_bool,
         )
 
-        # Pool spatial tokens per frame emphasizing anomalous patches (1 - anchor_prob + learned attn)
-        patch_scores = self.spatial_anomaly_pool(vis_shdc_out.tokens).squeeze(-1) + (
-            1.0 - vis_shdc_out.anchor_probs
-        ).to(dtype=vis_shdc_out.tokens.dtype)
-        patch_weights = torch.softmax(patch_scores, dim=-1)  # (B, T, P)
+        # Pool spatial tokens per frame emphasizing anomalous patches (sharpened anomaly attention)
+        # PLUS strictly affine-invariant frame-level scalar anomaly evidence (top-k forged prob,
+        # top-k SHDC Mahalanobis residual norm, and top-k MN-Stem host-median contrast)!
+        forged_prob = (1.0 - vis_shdc_out.anchor_probs).float()  # (B, T, P)
+        patch_scores = (
+            self.spatial_anomaly_pool(vis_shdc_out.tokens).squeeze(-1).float() + 2.0 * forged_prob
+        ) / 0.5
+        patch_weights = torch.softmax(patch_scores, dim=-1).to(dtype=vis_shdc_out.tokens.dtype)  # (B, T, P)
         frame_vis_seq = torch.einsum("btp,btpd->btd", patch_weights, vis_shdc_out.tokens)
+
+        p_tok = forged_prob.shape[-1]
+        k_top = max(1, int(round(0.10 * p_tok)))
+        top_forged = torch.topk(forged_prob, k=k_top, dim=-1).values.mean(dim=-1, keepdim=True)
+        max_forged = forged_prob.amax(dim=-1, keepdim=True)
+        mean_forged = forged_prob.mean(dim=-1, keepdim=True)
+
+        diff_src = (
+            vis_shdc_out.diff_tokens
+            if vis_shdc_out.diff_tokens is not None
+            else vis_shdc_out.tokens
+        )
+        diff_norm = diff_src.float().norm(p=2, dim=-1) / math.sqrt(float(diff_src.shape[-1]))
+        top_diff = torch.topk(diff_norm, k=k_top, dim=-1).values.mean(dim=-1, keepdim=True)
+        std_diff = diff_norm.std(dim=-1, unbiased=False, keepdim=True)
+
+        mn_f = res_mn.float()
+        mn_med = mn_f.median(dim=2, keepdim=True).values
+        mn_dev = (mn_f - mn_med).norm(p=2, dim=-1) / math.sqrt(float(mn_f.shape[-1]))
+        top_mn = torch.topk(mn_dev, k=k_top, dim=-1).values.mean(dim=-1, keepdim=True)
+
+        evidence_vec = torch.cat(
+            [top_forged, max_forged, mean_forged, top_diff, std_diff, top_mn], dim=-1
+        ).to(dtype=vis_shdc_out.tokens.dtype)
+        frame_vis_seq = frame_vis_seq + self.evidence_proj(evidence_vec)
 
         # Step 5: Visual Temporal Pyramid & Spatial Tubelet Mask Decoding
         vis_pyr_in = torch.cat([frame_vis_seq, kp_ctx], dim=-1)
@@ -241,17 +284,27 @@ class HoSTForensicsModel(nn.Module):
         visual_track_logit = vis_pyr_out["track_logit"]  # type: ignore[assignment]
         assert isinstance(visual_track_logit, torch.Tensor)
 
-        mask_logits = self.mask_decoder(
-            shdc_tokens=vis_shdc_out.tokens,
-            vit_skip_tokens=vit_skip_tokens,
-            mn_skip_qtr=mn_skip_qtr,
-            out_hw=(h, w),
-        )
+        if use_ckpt:
+            mask_logits = grad_checkpoint(
+                lambda s, v, m: self.mask_decoder(s, v, m, out_hw=(h, w)),
+                vis_shdc_out.tokens,
+                vit_skip_tokens,
+                mn_skip_qtr,
+                use_reentrant=False,
+            )
+        else:
+            mask_logits = self.mask_decoder(
+                shdc_tokens=vis_shdc_out.tokens,
+                vit_skip_tokens=vit_skip_tokens,
+                mn_skip_qtr=mn_skip_qtr,
+                out_hw=(h, w),
+            )
 
-        # Video-level manipulation logit: soft-max / max over active tracks
+        # Video-level manipulation logit: exact max over active tracks (matches PristineQuantileCalibrator
+        # and avoids +ln(2) positive logit bias on clean audio-visual clips vs silent clips!)
         video_logit = torch.where(
             has_aud_bool,
-            torch.logaddexp(visual_track_logit, audio_track_logit),
+            torch.maximum(visual_track_logit, audio_track_logit),
             visual_track_logit,
         )
 

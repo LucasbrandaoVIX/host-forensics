@@ -16,6 +16,7 @@ backbone:
   audio_embed_dim: 128
   audio_stride_sec: 0.25
   sample_rate: 16000
+  enable_audio_cache: false
 
 mn_stem:
   bayar_channels: 8
@@ -37,6 +38,7 @@ shdc:
   anchor_hidden_dim: 64
   sharpening_beta: 2.0
   eps: 1.0e-05
+  strict_affine_invariance: true
 
 readout:
   hidden_dim: 128
@@ -67,6 +69,7 @@ train:
   num_frames: 4
   clip_duration_sec: 2.0
   lr: 0.001
+  warmup_epochs: 0
   weight_decay: 0.0005
   epochs_stage1: 2
   epochs_stage2_highres: 0

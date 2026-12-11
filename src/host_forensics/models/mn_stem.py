@@ -126,7 +126,9 @@ class LocalCostVolumeMotionResidual(nn.Module):
         self.radius = radius
         self.temperature = temperature
         self.num_neighbors = (2 * radius + 1) ** 2
-        self.out_channels = feat_channels + 4  # residual vector + (fwd_err, bwd_err, fwd_entropy, bwd_entropy)
+        # Fine (1/4-res) residual vector + fine (fwd/bwd err, ent) + coarse (1/8-res) (fwd/bwd err, ent)
+        # Coarse 1/8-res doubles effective pixel search radius to handle 4 fps head/camera motion.
+        self.out_channels = feat_channels + 8
 
     def _directional_warp_residual(
         self, src: torch.Tensor, ref: torch.Tensor
@@ -169,7 +171,7 @@ class LocalCostVolumeMotionResidual(nn.Module):
         """
         b, t, c, h, w = feat.shape
         if t == 1:
-            zeros = torch.zeros(b, 1, 4, h, w, device=feat.device, dtype=feat.dtype)
+            zeros = torch.zeros(b, 1, 8, h, w, device=feat.device, dtype=feat.dtype)
             return torch.cat([torch.zeros_like(feat), zeros], dim=2)
 
         norm_f = F.normalize(feat.float(), p=2, dim=2).to(dtype=feat.dtype)
@@ -183,8 +185,24 @@ class LocalCostVolumeMotionResidual(nn.Module):
         diff_bwd, err_bwd, ent_bwd = self._directional_warp_residual(src_flat, prev_flat)
         diff_fwd, err_fwd, ent_fwd = self._directional_warp_residual(src_flat, next_flat)
 
+        # Coarse 1/8-res correlation doubles effective pixel displacement reach for 4 fps videos
+        if h >= 4 and w >= 4:
+            src_c = F.normalize(F.avg_pool2d(src_flat, kernel_size=2, stride=2).float(), p=2, dim=1).to(dtype=feat.dtype)
+            prev_c = F.normalize(F.avg_pool2d(prev_flat, kernel_size=2, stride=2).float(), p=2, dim=1).to(dtype=feat.dtype)
+            next_c = F.normalize(F.avg_pool2d(next_flat, kernel_size=2, stride=2).float(), p=2, dim=1).to(dtype=feat.dtype)
+            _, err_bwd_c, ent_bwd_c = self._directional_warp_residual(src_c, prev_c)
+            _, err_fwd_c, ent_fwd_c = self._directional_warp_residual(src_c, next_c)
+            coarse_stats = F.interpolate(
+                torch.cat([err_fwd_c, err_bwd_c, ent_fwd_c, ent_bwd_c], dim=1),
+                size=(h, w),
+                mode="bilinear",
+                align_corners=False,
+            )
+        else:
+            coarse_stats = torch.cat([err_fwd, err_bwd, ent_fwd, ent_bwd], dim=1)
+
         bi_diff = 0.5 * (diff_bwd + diff_fwd)
-        fused = torch.cat([bi_diff, err_fwd, err_bwd, ent_fwd, ent_bwd], dim=1)
+        fused = torch.cat([bi_diff, err_fwd, err_bwd, ent_fwd, ent_bwd, coarse_stats], dim=1)
         return rearrange(fused, "(b t) c h w -> b t c h w", b=b, t=t)
 
 
@@ -195,8 +213,8 @@ class MotionNoiseResidualStem(nn.Module):
         super().__init__()
         self.cfg = cfg
         self.patch_size = patch_size
-        if patch_size % 4 != 0:
-            raise ValueError("patch_size must be divisible by 4 for MN-Stem skip alignment.")
+        if patch_size < 4:
+            raise ValueError("patch_size must be >= 4 for MN-Stem alignment.")
 
         self.bayar = BayarConv2d(3, cfg.bayar_channels, kernel_size=5)
         self.srm = SRMFilterBank()
@@ -233,8 +251,8 @@ class MotionNoiseResidualStem(nn.Module):
             nn.GELU(),
         )
 
-        # Pool from H/4 -> H/patch_size (factor = patch_size // 4, typically 4 for patch_size=16)
-        pool_stride = patch_size // 4
+        # Pool from H/4 -> H/patch_size (supports both patch_size=16 and patch_size=14 CLIP/DINOv2!)
+        pool_stride = max(1, patch_size // 4)
         self.to_patch_tokens = nn.Sequential(
             nn.Conv2d(
                 combined_qtr_ch,
@@ -246,7 +264,24 @@ class MotionNoiseResidualStem(nn.Module):
             nn.GroupNorm(8, cfg.out_dim),
             nn.GELU(),
         )
-        self.token_norm = nn.LayerNorm(cfg.out_dim)
+        # Explicit patch-level zero-DC noiseprint & motion-residual host-median contrast projection
+        # Preserves inter-patch PRNU energy deficit & optical-flow smoothing contrast right from init
+        # without per-token LayerNorm erasing magnitude contrast across patches!
+        self.forensic_contrast_proj = nn.Linear(6, cfg.out_dim, bias=False)
+        nn.init.orthogonal_(self.forensic_contrast_proj.weight)
+        self.conv_res_scale = nn.Parameter(torch.full((1, 1, 1, cfg.out_dim), 0.15))
+        self.out_gain = nn.Parameter(torch.ones(cfg.out_dim))
+
+    @staticmethod
+    def _clip_robust_z(x: torch.Tensor, eps: float = 1e-4) -> torch.Tensor:
+        """Standardize `(B, T, P, 1)` scalar map against clip-wide median & MAD/std (preserves outliers)."""
+        b = x.shape[0]
+        flat = x.float().reshape(b, -1, 1)
+        med = flat.median(dim=1).values.view(b, 1, 1, 1)
+        mad = (flat - med.view(b, 1, 1)).abs().median(dim=1).values.view(b, 1, 1, 1) * 1.4826
+        std = flat.std(dim=1, unbiased=False).view(b, 1, 1, 1)
+        scale = torch.maximum(mad, 0.25 * std).clamp(min=eps)
+        return ((x.float() - med) / scale).clamp(-10.0, 10.0)
 
     def forward(self, video: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         """Args:
@@ -258,7 +293,9 @@ class MotionNoiseResidualStem(nn.Module):
         b, t, _, h, w = video.shape
         frames = rearrange(video, "b t c h w -> (b t) c h w")
 
-        noise_raw = torch.cat([self.bayar(frames), self.srm(frames)], dim=1)
+        bayar_raw = self.bayar(frames)
+        srm_raw = self.srm(frames)
+        noise_raw = torch.cat([bayar_raw, srm_raw], dim=1)
         noise_qtr = self.noise_down(noise_raw)  # (B*T, C_s, H/4, W/4)
 
         rgb_qtr = rearrange(self.rgb_shallow(frames), "(b t) c h w -> b t c h w", b=b, t=t)
@@ -268,7 +305,42 @@ class MotionNoiseResidualStem(nn.Module):
         fused_qtr = torch.cat([noise_qtr, motion_qtr_flat], dim=1)
         skip_qtr = self.skip_proj(fused_qtr)
 
-        patch_grid = self.to_patch_tokens(fused_qtr)  # (B*T, out_dim, H/p, W/p)
+        hp = h // self.patch_size
+        wp = w // self.patch_size
+        patch_grid = self.to_patch_tokens(fused_qtr)  # (B*T, out_dim, ~H/p, ~W/p)
+        if patch_grid.shape[-2:] != (hp, wp):
+            patch_grid = F.adaptive_avg_pool2d(patch_grid, output_size=(hp, wp))
         tokens = rearrange(patch_grid, "(b t) d hp wp -> b t (hp wp) d", b=b, t=t)
-        tokens = self.token_norm(tokens)
+
+        # Compute patch-aligned zero-DC Bayar/SRM log-energy + fine/coarse motion error & entropy contrast
+        p = self.patch_size
+        bayar_e = F.avg_pool2d(bayar_raw.abs().mean(dim=1, keepdim=True), kernel_size=p, stride=p)
+        srm_e = F.avg_pool2d(srm_raw.abs().mean(dim=1, keepdim=True), kernel_size=p, stride=p)
+        bayar_log = torch.log1p(rearrange(bayar_e, "(b t) 1 hp wp -> b t (hp wp) 1", b=b, t=t).float())
+        srm_log = torch.log1p(rearrange(srm_e, "(b t) 1 hp wp -> b t (hp wp) 1", b=b, t=t).float())
+
+        # Last 8 channels of motion_qtr_flat are [err_fwd, err_bwd, ent_fwd, ent_bwd, c_err_f, c_err_b, c_ent_f, c_ent_b]
+        m_stats = F.adaptive_avg_pool2d(motion_qtr_flat[:, -8:], output_size=(hp, wp))
+        m_stats = rearrange(m_stats, "(b t) c hp wp -> b t (hp wp) c", b=b, t=t).float()
+        fine_err = 0.5 * (m_stats[..., 0:1] + m_stats[..., 1:2])
+        fine_ent = 0.5 * (m_stats[..., 2:3] + m_stats[..., 3:4])
+        coarse_err = 0.5 * (m_stats[..., 4:5] + m_stats[..., 5:6])
+        coarse_ent = 0.5 * (m_stats[..., 6:7] + m_stats[..., 7:8])
+
+        contrast_feats = torch.cat(
+            [
+                self._clip_robust_z(bayar_log),
+                self._clip_robust_z(srm_log),
+                self._clip_robust_z(fine_err),
+                self._clip_robust_z(fine_ent),
+                self._clip_robust_z(coarse_err),
+                self._clip_robust_z(coarse_ent),
+            ],
+            dim=-1,
+        ).to(dtype=tokens.dtype)
+
+        # Clip-wide channel RMS normalization (NOT per-token LayerNorm) preserves outlier patch norm!
+        tok_rms = tokens.float().pow(2).mean(dim=(1, 2), keepdim=True).sqrt().clamp(min=1e-4).to(dtype=tokens.dtype)
+        tokens_conv = (tokens / tok_rms) * self.conv_res_scale.to(dtype=tokens.dtype)
+        tokens = (self.forensic_contrast_proj(contrast_feats) + tokens_conv) * self.out_gain.to(dtype=tokens.dtype)
         return tokens, skip_qtr

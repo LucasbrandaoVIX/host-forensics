@@ -139,6 +139,51 @@ class HeterogeneousForensicLoss(nn.Module):
 
         return torch.stack(losses).mean()
 
+    def _compute_audio_anchor_loss(
+        self,
+        audio_anchor_probs: torch.Tensor,
+        audio_labels: torch.Tensor,
+        has_audio: torch.Tensor,
+        audio_intervals: list[list[tuple[float, float]]] | None,
+        has_audio_tfl_gt: torch.Tensor | None,
+        duration_sec: float,
+    ) -> torch.Tensor:
+        """Supervise Audio SHDC Authenticity Anchor Gate via exact intervals or weak MIL margin."""
+        # audio_anchor_probs: (B, T_a) in (0, 1)
+        b, t_a = audio_anchor_probs.shape
+        anc_f = audio_anchor_probs.float().clamp(1e-5, 1.0 - 1e-5)
+        stride_sec = max(duration_sec, 0.1) / float(max(t_a, 1))
+        centers = (torch.arange(t_a, device=anc_f.device, dtype=torch.float32) + 0.5) * stride_sec
+        losses: list[torch.Tensor] = []
+
+        for i in range(b):
+            if not bool(has_audio[i].item()):
+                continue
+            has_iv = (
+                audio_intervals is not None
+                and has_audio_tfl_gt is not None
+                and bool(has_audio_tfl_gt[i].item())
+            )
+            if has_iv and audio_intervals is not None:
+                gt_pristine = torch.ones(t_a, device=anc_f.device, dtype=torch.float32)
+                for (gs, ge) in audio_intervals[i]:
+                    if ge > gs:
+                        inside = (centers >= gs) & (centers <= ge)
+                        gt_pristine = torch.where(inside, torch.zeros_like(gt_pristine), gt_pristine)
+                losses.append(F.binary_cross_entropy(anc_f[i], gt_pristine))
+            elif audio_labels[i].item() < 0.5:
+                losses.append(F.binary_cross_entropy(anc_f[i], torch.ones_like(anc_f[i])))
+            else:
+                k_host = max(1, int(round(t_a * self.cfg.mil_top_host_ratio)))
+                k_fake = max(1, int(round(t_a * self.cfg.mil_bottom_fake_ratio)))
+                top_host = torch.topk(anc_f[i], k=k_host, largest=True).values.mean()
+                bot_fake = torch.topk(anc_f[i], k=k_fake, largest=False).values.mean()
+                losses.append(F.relu(0.85 - top_host) + F.relu(self.cfg.mil_margin - (top_host - bot_fake)))
+
+        if not losses:
+            return audio_anchor_probs.new_zeros((), dtype=torch.float32)
+        return torch.stack(losses).mean()
+
     def _compute_pyramid_tfl_loss(
         self,
         pyramid_out: dict[str, object],
@@ -232,35 +277,83 @@ class HeterogeneousForensicLoss(nn.Module):
 
     def forward(self, out: HoSTOutput, targets: BatchTargets) -> dict[str, torch.Tensor]:
         device = out.video_logit.device
+        # Run all forensic loss reductions in FP32 outside AMP autocast (prevents F.binary_cross_entropy
+        # autocast RuntimeError on CUDA and preserves numerical stability for focal/DIoU/BCE).
+        with torch.amp.autocast(device_type=device.type, enabled=False):
+            return self._forward_fp32(out, targets)
+
+    def _forward_fp32(self, out: HoSTOutput, targets: BatchTargets) -> dict[str, torch.Tensor]:
+        device = out.video_logit.device
         b = out.video_logit.shape[0]
         vid_y = targets.video_label.to(device=device, dtype=torch.float32)
 
         # 1. Video & Track Classification Loss
         loss_cls = F.binary_cross_entropy_with_logits(out.video_logit.float(), vid_y)
+        vis_y = (
+            targets.visual_label.to(device=device, dtype=torch.float32)
+            if targets.visual_label is not None
+            else vid_y
+        )
         if targets.visual_label is not None:
-            vis_y = targets.visual_label.to(device=device, dtype=torch.float32)
             loss_cls = loss_cls + 0.5 * F.binary_cross_entropy_with_logits(
                 out.visual_track_logit.float(), vis_y
             )
+        aud_y = (
+            targets.audio_label.to(device=device, dtype=torch.float32)
+            if targets.audio_label is not None
+            else torch.zeros_like(vid_y)
+        )
         if targets.audio_label is not None and out.has_audio.any():
-            aud_y = targets.audio_label.to(device=device, dtype=torch.float32)
             aud_mask = out.has_audio.bool()
             loss_cls = loss_cls + 0.5 * F.binary_cross_entropy_with_logits(
                 out.audio_track_logit[aud_mask].float(), aud_y[aud_mask]
             )
 
-        # 2. Host-Polarization Regularizer
-        loss_pol = self._compute_polarization_loss(out.video_logit, vid_y)
+        # 2. Host-Polarization Regularizer (regularize calibrated track logits AND joint video logit)
+        loss_pol = self._compute_polarization_loss(out.visual_track_logit, vis_y)
+        loss_pol = loss_pol + 0.5 * self._compute_polarization_loss(out.video_logit, vid_y)
+        if out.has_audio.any():
+            aud_mask = out.has_audio.bool()
+            loss_pol = loss_pol + 0.5 * self._compute_polarization_loss(
+                out.audio_track_logit[aud_mask], aud_y[aud_mask]
+            )
 
-        # 3. SHDC Authenticity Anchor Supervision
+        # 3. SHDC Authenticity Anchor Supervision (use `vis_y` for visual SHDC + supervise audio SHDC!)
         has_mask = (
             targets.has_mask_gt.to(device=device, dtype=torch.bool)
             if targets.has_mask_gt is not None
             else torch.zeros(b, device=device, dtype=torch.bool)
         )
         loss_anc = self._compute_anchor_loss(
-            out.visual_shdc.anchor_probs, vid_y, targets.gt_masks, has_mask
+            out.visual_shdc.anchor_probs, vis_y, targets.gt_masks, has_mask
         )
+        if out.audio_shdc is not None and out.has_audio.any():
+            a_dur = float(
+                out.audio_pyramid["base_stride_sec"].item() * out.audio_shdc.anchor_probs.shape[1]
+            ) if (out.audio_pyramid is not None and "base_stride_sec" in out.audio_pyramid) else 4.0
+            loss_anc_aud = self._compute_audio_anchor_loss(
+                audio_anchor_probs=out.audio_shdc.anchor_probs,
+                audio_labels=aud_y,
+                has_audio=out.has_audio,
+                audio_intervals=targets.audio_intervals,
+                has_audio_tfl_gt=targets.has_audio_tfl_gt,
+                duration_sec=a_dur,
+            )
+            loss_anc = loss_anc + 0.5 * loss_anc_aud
+
+        # 3b. Pristine Foreground-to-Host Alignment Loss on strictly affine-invariant `diff_tokens`
+        # (suppresses semantic face-vs-background false outliers on authentic visual clips!)
+        real_vis_mask = vis_y < 0.5
+        if bool(real_vis_mask.any().item()):
+            diff_src = (
+                out.visual_shdc.diff_tokens
+                if out.visual_shdc.diff_tokens is not None
+                else out.visual_shdc.tokens
+            )
+            real_shdc_tok = diff_src[real_vis_mask].float()  # (B_r, T, P, D)
+            loss_host_align = real_shdc_tok.pow(2).mean()
+        else:
+            loss_host_align = out.video_logit.new_zeros((), dtype=torch.float32)
 
         # 4. Modality-Separated Temporal Forgery Localization Losses
         zero = out.video_logit.new_zeros((), dtype=torch.float32)
@@ -301,6 +394,7 @@ class HeterogeneousForensicLoss(nn.Module):
             self.cfg.lambda_cls * loss_cls
             + self.cfg.lambda_polarization * loss_pol
             + self.cfg.lambda_anchor * loss_anc
+            + self.cfg.lambda_host_align * loss_host_align
             + loss_tfl
             + loss_mask
         )
@@ -310,6 +404,7 @@ class HeterogeneousForensicLoss(nn.Module):
             "loss_cls": loss_cls,
             "loss_polarization": loss_pol,
             "loss_anchor": loss_anc,
+            "loss_host_align": loss_host_align,
             "loss_tfl": loss_tfl,
             "loss_mask": loss_mask,
         }

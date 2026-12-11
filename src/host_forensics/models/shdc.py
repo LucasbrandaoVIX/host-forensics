@@ -21,10 +21,11 @@ from host_forensics.config import SHDCConfig
 class HostConditioningOutput:
     """Outputs of Self-Referential Host-Prototype Differential Conditioning."""
 
-    tokens: torch.Tensor       # Same shape as input (B, ..., D)
+    tokens: torch.Tensor       # Conditioned output tokens (B, ..., D)
     anchor_probs: torch.Tensor  # Per-token pristine likelihood alpha in (0, 1), shape (B, ...)
     mu_host: torch.Tensor      # (B, D) uncontaminated host mean
     sigma_host: torch.Tensor   # (B, D) uncontaminated host std
+    diff_tokens: torch.Tensor | None = None  # Strictly per-channel affine-invariant Z-residual stream H^diff
 
 
 class SelfReferentialHostConditioning(nn.Module):
@@ -35,6 +36,8 @@ class SelfReferentialHostConditioning(nn.Module):
         self.dim = dim
         self.beta = cfg.sharpening_beta
         self.eps = cfg.eps
+        self.strict_affine_invariance = cfg.strict_affine_invariance
+        self.dual_host_norm = cfg.dual_host_norm
 
         # Per-token Authenticity Anchor Gate (invariant to global per-sample channel mean/std shift
         # by normalizing across feature channels via LayerNorm before scoring!)
@@ -45,15 +48,25 @@ class SelfReferentialHostConditioning(nn.Module):
             nn.Linear(cfg.anchor_hidden_dim, 1),
         )
 
-        # Host FiLM generator mapping [mu_host; sigma_host] -> (gamma, beta)
-        self.film_mlp = nn.Sequential(
-            nn.LayerNorm(dim * 2),
-            nn.Linear(dim * 2, dim * 2),
-            nn.GELU(),
-            nn.Linear(dim * 2, dim * 2),
-        )
-        nn.init.zeros_(self.film_mlp[-1].weight)
-        nn.init.zeros_(self.film_mlp[-1].bias)
+        # Dual-Host-Norm mode fuses the strictly affine-invariant Z-residual stream (`H_diff`)
+        # with a host-centered LayerNorm directional stream (`LayerNorm(z - mu_host)`) that cancels
+        # additive channel shifts (+c_d) & uniform gain (a) while preserving rich CLIP/DINO semantics.
+        if self.dual_host_norm and not self.strict_affine_invariance:
+            self.sem_gate = nn.Parameter(torch.full((dim,), 0.5))
+            self.film_mlp: nn.Module | None = None
+        elif not self.strict_affine_invariance:
+            self.sem_gate = None
+            self.film_mlp = nn.Sequential(
+                nn.LayerNorm(dim * 2),
+                nn.Linear(dim * 2, dim * 2),
+                nn.GELU(),
+                nn.Linear(dim * 2, dim * 2),
+            )
+            nn.init.zeros_(self.film_mlp[-1].weight)
+            nn.init.zeros_(self.film_mlp[-1].bias)
+        else:
+            self.sem_gate = None
+            self.film_mlp = None
 
         # Standardized intra-video non-linear differential MLP (strictly affine-shift invariant,
         # and non-linear GELU breaks zero-sum cancellation under uniform initial pooling!)
@@ -68,14 +81,19 @@ class SelfReferentialHostConditioning(nn.Module):
         self,
         z: torch.Tensor,
         valid_mask: torch.Tensor | None = None,
-        strict_affine_invariance: bool = False,
+        strict_affine_invariance: bool | None = None,
     ) -> HostConditioningOutput:
         """Args:
             z: (B, ..., D) visual tubelet tokens (B, T, P, D) or audio tokens (B, T_a, D)
             valid_mask: optional boolean/float mask of shape (B, ...) for padded positions
-            strict_affine_invariance: if True, omits raw z carryover so output is 100% invariant
-                to global channel-wise affine transformations z' = a * z + b (for invariance verification).
+            strict_affine_invariance: if True (default via config), omits raw unnormalized z carryover
+                so output is provably invariant to global channel-wise affine shifts z' = a * z + c (a > 0).
         """
+        use_strict = (
+            self.strict_affine_invariance
+            if strict_affine_invariance is None
+            else strict_affine_invariance
+        )
         orig_shape = z.shape
         b = orig_shape[0]
         d = orig_shape[-1]
@@ -111,18 +129,27 @@ class SelfReferentialHostConditioning(nn.Module):
         # 4. Standardized Intra-Video Differential Residual (strictly invariant to z' = a*z + b, a > 0)
         z_std = (centered / sigma_host.unsqueeze(1)).to(dtype=z.dtype)
         diff_term = (z_std + self.diff_mlp(z_std)) * self.out_gain.to(dtype=z.dtype)
+        h_diff = 10.0 * torch.tanh(diff_term / 10.0)
 
-        if strict_affine_invariance:
-            out_flat = 10.0 * torch.tanh(diff_term / 10.0)
-        else:
+        if use_strict:
+            out_flat = h_diff
+        elif self.dual_host_norm and self.sem_gate is not None:
+            # Host-centered LayerNorm cancels additive channel shift (+c_d) & uniform gain (a > 0)
+            # while preserving full pretrained directional visual features alongside strict `h_diff`.
+            sem_centered = torch.nn.functional.layer_norm(centered.to(dtype=z.dtype), (d,))
+            out_flat = sem_centered * self.sem_gate.to(dtype=z.dtype) + h_diff
+        elif self.film_mlp is not None:
             host_cat = torch.cat([mu_host, sigma_host], dim=-1).to(dtype=z.dtype)
             gamma, shift = self.film_mlp(host_cat).chunk(2, dim=-1)  # (B, D) each
             film_term = z_flat * (1.0 + gamma.unsqueeze(1)) + shift.unsqueeze(1)
-            out_flat = film_term + 10.0 * torch.tanh(diff_term / 10.0)
+            out_flat = film_term + h_diff
+        else:
+            out_flat = h_diff
 
         return HostConditioningOutput(
             tokens=out_flat.reshape(orig_shape),
             anchor_probs=alpha.reshape(orig_shape[:-1]),
             mu_host=mu_host.to(dtype=z.dtype),
             sigma_host=sigma_host.to(dtype=z.dtype),
+            diff_tokens=h_diff.reshape(orig_shape),
         )
