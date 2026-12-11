@@ -1,0 +1,94 @@
+{
+  "gpu": "NVIDIA GeForce RTX 5090",
+  "backbone": "openai/clip-vit-large-patch14",
+  "train_protocol": "FF++ c23 (ALL 720 train IDs 000..719, 2880 balanced clips, GPU MTCNN 2.0x host-context framing + SBV)",
+  "models": [
+    {
+      "slug": "host_moe_v2_strict_shdc",
+      "label": "HoST-MoE v2 (Strict SHDC + Host-Align)",
+      "elapsed_sec": 5167.2,
+      "parameters": {
+        "total_params": 323524643,
+        "trainable_params": 19420451,
+        "trainable_pct": 6.0
+      },
+      "best_val_auroc": 95.58,
+      "calibration": {
+        "visual_thresh": 1.6914,
+        "audio_thresh": 0.0
+      },
+      "benchmarks": {
+        "FFpp_Test": {
+          "num_clips": 240,
+          "auroc": 95.53,
+          "eer": 10.83,
+          "domain_cross_auc": 82.59,
+          "domain_pol_w1": 14.5,
+          "mid_acc": 91.25,
+          "mid_f1": 90.75,
+          "realized_far": 3.33,
+          "spatial": {
+            "miou": 48.64,
+            "boundary_f": 16.89,
+            "j_and_f": 32.77,
+            "pristine_fp_area": 1.95
+          }
+        },
+        "FFpp_FaceShifter": {
+          "num_clips": 240,
+          "auroc": 77.2,
+          "eer": 29.17,
+          "domain_cross_auc": 63.9,
+          "domain_pol_w1": 18.54,
+          "mid_acc": 70.42,
+          "mid_f1": 59.89,
+          "realized_far": 3.33,
+          "spatial": {
+            "miou": 26.37,
+            "boundary_f": 9.77,
+            "j_and_f": 18.07,
+            "pristine_fp_area": 1.95
+          }
+        },
+        "CelebDF_v2": {
+          "num_clips": 240,
+          "auroc": 77.37,
+          "eer": 32.5,
+          "domain_cross_auc": 62.54,
+          "domain_pol_w1": 20.1,
+          "mid_acc": 70.42,
+          "mid_f1": 64.68,
+          "realized_far": 13.33
+        },
+        "Google_DFD": {
+          "num_clips": 240,
+          "auroc": 77.44,
+          "eer": 28.33,
+          "domain_cross_auc": 70.39,
+          "domain_pol_w1": 8.6,
+          "mid_acc": 70.83,
+          "mid_f1": 62.37,
+          "realized_far": 6.67
+        },
+        "TalkingHeadBench": {
+          "num_clips": 240,
+          "auroc": 72.39,
+          "eer": 31.67,
+          "domain_cross_auc": 72.39,
+          "domain_pol_w1": 0.0,
+          "mid_acc": 56.67,
+          "mid_f1": 29.73,
+          "realized_far": 5.0
+        }
+      },
+      "cross_benchmark": {
+        "mean_within_auc": 79.99,
+        "pooled_mixed_auc": 79.61,
+        "cross_auc": 68.39,
+        "polarization_w1": 14.5,
+        "pooled_mid_acc": 71.92,
+        "pooled_realized_far": 6.33
+      }
+    }
+  ]
+}

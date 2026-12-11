@@ -1,0 +1,252 @@
+{
+  "gpu": "NVIDIA GeForce RTX 5090",
+  "backbone": "openai/clip-vit-large-patch14",
+  "train_protocol": "FF++ c23 (IDs 000..719, 1600 balanced clips, 2.2x host-context face framing)",
+  "models": [
+    {
+      "slug": "host_moe_full",
+      "label": "HoST-MoE (Full)",
+      "elapsed_sec": 1947.3,
+      "parameters": {
+        "total_params": 323524643,
+        "trainable_params": 19420451,
+        "trainable_pct": 6.0
+      },
+      "best_val_auroc": 89.92,
+      "calibration": {
+        "visual_thresh": 2.5742,
+        "audio_thresh": 0.0
+      },
+      "benchmarks": {
+        "FFpp_Test": {
+          "num_clips": 240,
+          "auroc": 86.17,
+          "eer": 23.33,
+          "domain_cross_auc": 76.09,
+          "domain_pol_w1": 11.85,
+          "mid_acc": 77.5,
+          "mid_f1": 72.45,
+          "realized_far": 4.17,
+          "spatial": {
+            "miou": 43.62,
+            "boundary_f": 13.98,
+            "j_and_f": 28.8,
+            "pristine_fp_area": 11.63
+          }
+        },
+        "FFpp_FaceShifter": {
+          "num_clips": 240,
+          "auroc": 71.62,
+          "eer": 33.33,
+          "domain_cross_auc": 67.35,
+          "domain_pol_w1": 6.37,
+          "mid_acc": 61.67,
+          "mid_f1": 41.77,
+          "realized_far": 4.17,
+          "spatial": {
+            "miou": 31.33,
+            "boundary_f": 12.39,
+            "j_and_f": 21.86,
+            "pristine_fp_area": 11.63
+          }
+        },
+        "CelebDF_v2": {
+          "num_clips": 240,
+          "auroc": 75.57,
+          "eer": 34.17,
+          "domain_cross_auc": 66.61,
+          "domain_pol_w1": 11.48,
+          "mid_acc": 66.67,
+          "mid_f1": 51.81,
+          "realized_far": 2.5
+        },
+        "Google_DFD": {
+          "num_clips": 240,
+          "auroc": 66.94,
+          "eer": 37.5,
+          "domain_cross_auc": 59.89,
+          "domain_pol_w1": 10.76,
+          "mid_acc": 59.58,
+          "mid_f1": 36.6,
+          "realized_far": 4.17
+        },
+        "TalkingHeadBench": {
+          "num_clips": 240,
+          "auroc": 69.46,
+          "eer": 34.17,
+          "domain_cross_auc": 69.46,
+          "domain_pol_w1": 0.0,
+          "mid_acc": 56.25,
+          "mid_f1": 29.53,
+          "realized_far": 5.83
+        }
+      },
+      "cross_benchmark": {
+        "mean_within_auc": 73.95,
+        "pooled_mixed_auc": 74.05,
+        "cross_auc": 67.76,
+        "polarization_w1": 8.38,
+        "pooled_mid_acc": 64.33,
+        "pooled_realized_far": 4.17
+      }
+    },
+    {
+      "slug": "effort_clip_svd_lora",
+      "label": "Effort-Style Baseline (CLIP-L/14 SVD-LoRA)",
+      "elapsed_sec": 1024.1,
+      "parameters": {
+        "total_params": 305017345,
+        "trainable_params": 1837569,
+        "trainable_pct": 0.6
+      },
+      "best_val_auroc": 90.06,
+      "benchmarks": {
+        "FFpp_Test": {
+          "num_clips": 240,
+          "auroc": 85.12,
+          "eer": 24.17,
+          "domain_cross_auc": 71.85,
+          "domain_pol_w1": 15.93,
+          "mid_acc": 79.17,
+          "mid_f1": 76.19,
+          "realized_far": 8.33
+        },
+        "FFpp_FaceShifter": {
+          "num_clips": 240,
+          "auroc": 75.99,
+          "eer": 30.83,
+          "domain_cross_auc": 66.29,
+          "domain_pol_w1": 13.67,
+          "mid_acc": 68.75,
+          "mid_f1": 59.46,
+          "realized_far": 8.33
+        },
+        "CelebDF_v2": {
+          "num_clips": 240,
+          "auroc": 81.33,
+          "eer": 26.67,
+          "domain_cross_auc": 68.4,
+          "domain_pol_w1": 15.25,
+          "mid_acc": 69.58,
+          "mid_f1": 59.22,
+          "realized_far": 5.0
+        },
+        "Google_DFD": {
+          "num_clips": 240,
+          "auroc": 73.85,
+          "eer": 31.67,
+          "domain_cross_auc": 63.49,
+          "domain_pol_w1": 12.82,
+          "mid_acc": 71.25,
+          "mid_f1": 62.3,
+          "realized_far": 5.0
+        },
+        "TalkingHeadBench": {
+          "num_clips": 240,
+          "auroc": 61.68,
+          "eer": 44.17,
+          "domain_cross_auc": 61.68,
+          "domain_pol_w1": 0.0,
+          "mid_acc": 52.08,
+          "mid_f1": 24.84,
+          "realized_far": 11.67
+        }
+      },
+      "cross_benchmark": {
+        "mean_within_auc": 75.59,
+        "pooled_mixed_auc": 74.56,
+        "cross_auc": 66.54,
+        "polarization_w1": 11.97,
+        "pooled_mid_acc": 68.17,
+        "pooled_realized_far": 7.67
+      }
+    },
+    {
+      "slug": "host_moe_no_shdc",
+      "label": "HoST-MoE w/o Strict SHDC & Host-Align",
+      "elapsed_sec": 1960.8,
+      "parameters": {
+        "total_params": 332447779,
+        "trainable_params": 28343587,
+        "trainable_pct": 8.53
+      },
+      "best_val_auroc": 93.55,
+      "calibration": {
+        "visual_thresh": 2.5332,
+        "audio_thresh": 0.0
+      },
+      "benchmarks": {
+        "FFpp_Test": {
+          "num_clips": 240,
+          "auroc": 91.95,
+          "eer": 15.0,
+          "domain_cross_auc": 85.02,
+          "domain_pol_w1": 7.15,
+          "mid_acc": 82.92,
+          "mid_f1": 80.75,
+          "realized_far": 5.83,
+          "spatial": {
+            "miou": 43.17,
+            "boundary_f": 13.15,
+            "j_and_f": 28.16,
+            "pristine_fp_area": 6.98
+          }
+        },
+        "FFpp_FaceShifter": {
+          "num_clips": 240,
+          "auroc": 75.33,
+          "eer": 30.83,
+          "domain_cross_auc": 69.38,
+          "domain_pol_w1": 7.79,
+          "mid_acc": 66.25,
+          "mid_f1": 53.18,
+          "realized_far": 5.83,
+          "spatial": {
+            "miou": 31.0,
+            "boundary_f": 10.45,
+            "j_and_f": 20.72,
+            "pristine_fp_area": 6.98
+          }
+        },
+        "CelebDF_v2": {
+          "num_clips": 240,
+          "auroc": 81.78,
+          "eer": 29.17,
+          "domain_cross_auc": 73.34,
+          "domain_pol_w1": 10.38,
+          "mid_acc": 68.33,
+          "mid_f1": 56.32,
+          "realized_far": 4.17
+        },
+        "Google_DFD": {
+          "num_clips": 240,
+          "auroc": 66.83,
+          "eer": 40.83,
+          "domain_cross_auc": 59.23,
+          "domain_pol_w1": 11.09,
+          "mid_acc": 60.42,
+          "mid_f1": 42.42,
+          "realized_far": 8.33
+        },
+        "TalkingHeadBench": {
+          "num_clips": 240,
+          "auroc": 59.84,
+          "eer": 41.67,
+          "domain_cross_auc": 59.84,
+          "domain_pol_w1": 0.0,
+          "mid_acc": 51.67,
+          "mid_f1": 14.71,
+          "realized_far": 5.0
+        }
+      },
+      "cross_benchmark": {
+        "mean_within_auc": 75.15,
+        "pooled_mixed_auc": 74.93,
+        "cross_auc": 66.56,
+        "polarization_w1": 11.43,
+        "pooled_mid_acc": 65.92,
+        "pooled_realized_far": 5.83
+      }
+    }
+  ]
+}

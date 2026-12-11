@@ -1,0 +1,89 @@
+# Standard CVPR/ICML Cross-Dataset SOTA Benchmark Config (FF++ c23 -> Celeb-DF-v2 / Google DFD / FaceShifter / TalkingHeadBench)
+# Backbone: Open-access CLIP-ViT-L/14 (apples-to-apples parity with Effort ICML'25, ForensicsAdapter CVPR'25 & MoSTE 2026)
+
+backbone:
+  visual_name: openai/clip-vit-large-patch14
+  visual_backend: hf
+  img_size: 224
+  patch_size: 14
+  visual_embed_dim: 1024
+  visual_num_layers: 24
+  tap_layers: [6, 12, 18, 24]
+  adapted_layers: [4, 8, 12, 16, 20, 24]
+  use_ortho_lora: true
+  lora_rank: 16
+  principal_subspace_rank: 512
+  grad_checkpointing: true
+  audio_name: ""
+  audio_embed_dim: 128
+  audio_stride_sec: 0.25
+  sample_rate: 16000
+  enable_audio_cache: false
+
+mn_stem:
+  bayar_channels: 12
+  srm_channels: 9
+  shallow_feat_channels: 32
+  corr_radius: 2
+  corr_temperature: 0.1
+  out_dim: 128
+
+moe:
+  bottleneck_dim: 128
+  num_experts_per_pool: 4
+  top_k: 2
+  num_heads: 4
+  dropout: 0.05
+  bias_update_rate: 0.001
+
+shdc:
+  anchor_hidden_dim: 256
+  sharpening_beta: 2.0
+  eps: 1.0e-05
+  strict_affine_invariance: false
+  dual_host_norm: true
+
+readout:
+  hidden_dim: 256
+  pyramid_levels: 3
+  pyramid_kernel_size: 3
+  soft_nms_sigma: 0.5
+  max_proposals: 10
+  mask_base_channels: 96
+  default_far_budget: 0.05
+
+loss:
+  lambda_cls: 1.0
+  lambda_polarization: 0.30
+  lambda_anchor: 0.50
+  lambda_host_align: 0.15
+  lambda_tfl_focal: 0.5
+  lambda_tfl_diou: 0.5
+  lambda_mask_bce: 0.8
+  lambda_mask_dice: 0.8
+  lambda_mask_boundary: 0.4
+  mil_top_host_ratio: 0.25
+  mil_bottom_fake_ratio: 0.10
+  mil_margin: 0.60
+
+train:
+  precision: bf16
+  batch_size: 8
+  grad_accum_steps: 2
+  num_frames: 8
+  clip_duration_sec: 2.0
+  lr: 2.0e-4
+  warmup_epochs: 1
+  weight_decay: 5.0e-4
+  epochs_stage1: 10
+  epochs_stage2_highres: 0
+  highres_img_size: 224
+  modality_dropout_prob: 0.0
+  compound_degradation_prob: 0.50
+  symmetric_laundering_prob: 0.20
+  grad_clip_norm: 1.0
+  eval_batch_size: 16
+  num_workers: 0
+  pin_memory: true
+  prefetch_factor: 2
+  compile_model: false

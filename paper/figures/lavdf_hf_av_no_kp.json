@@ -1,0 +1,77 @@
+{
+  "gpu": "NVIDIA GeForce RTX 5090",
+  "visual_backbone": "openai/clip-vit-large-patch14",
+  "audio_backbone": "microsoft/wavlm-large",
+  "protocol": "Official LAV-DF zero-speaker-overlap splits (2000 train / 400 val / 800 test x 2 domains HQ+Degraded, 4 quadrants RR/FR/RF/FF)",
+  "models": [
+    {
+      "slug": "host_av_no_kp",
+      "label": "HoST-MoE Track 3 (AV w/o KP-Verify)",
+      "elapsed_sec": 7724.1,
+      "parameters": {
+        "total_params": 639355634,
+        "trainable_params": 20722738,
+        "trainable_pct": 3.24
+      },
+      "best_val_auroc": 99.33,
+      "calibration": {
+        "visual_thresh": 0.1211,
+        "audio_thresh": -2.4424
+      },
+      "test_hq": {
+        "num_clips": 800,
+        "overall_auroc": 98.71,
+        "eer": 4.0,
+        "mid_acc": 95.75,
+        "mid_f1": 97.19,
+        "realized_far": 11.5,
+        "attribution_acc": 93.0,
+        "visual_track_auroc": 99.15,
+        "audio_track_auroc": 100.0,
+        "auroc_fr_vs_rr": 96.12,
+        "auroc_rf_vs_rr": 100.0,
+        "auroc_ff_vs_rr": 100.0,
+        "cross_track_bleed_v_on_rf": 5.5,
+        "cross_track_bleed_a_on_fr": 5.5,
+        "tfl": {
+          "v_map": 78.22,
+          "a_map": 93.72,
+          "av_map": 85.97,
+          "v_event_iou": 76.71,
+          "a_event_iou": 91.73
+        }
+      },
+      "test_degraded": {
+        "num_clips": 800,
+        "overall_auroc": 97.31,
+        "eer": 6.5,
+        "mid_acc": 93.88,
+        "mid_f1": 95.91,
+        "realized_far": 12.0,
+        "attribution_acc": 86.25,
+        "visual_track_auroc": 97.82,
+        "audio_track_auroc": 100.0,
+        "auroc_fr_vs_rr": 91.95,
+        "auroc_rf_vs_rr": 100.0,
+        "auroc_ff_vs_rr": 100.0,
+        "cross_track_bleed_v_on_rf": 6.5,
+        "cross_track_bleed_a_on_fr": 21.5,
+        "tfl": {
+          "v_map": 74.86,
+          "a_map": 93.23,
+          "av_map": 84.05,
+          "v_event_iou": 75.67,
+          "a_event_iou": 90.79
+        }
+      },
+      "cross_domain": {
+        "mean_within_auc": 98.01,
+        "pooled_mixed_auc": 98.02,
+        "cross_auc": 96.02,
+        "polarization_w1": 2.03,
+        "pooled_mid_acc": 94.81,
+        "pooled_realized_far": 11.75
+      }
+    }
+  ]
+}

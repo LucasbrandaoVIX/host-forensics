@@ -1,0 +1,20 @@
+% Auto-generated from paper/figures/lavdf_av_results.json (RTX 5090 BF16, CLIP-ViT-L/14 + WavLM-Large)
+\begin{table*}[t]
+\centering
+\caption{\textbf{Official LAV-DF Paired Audio-Visual Track 3 Evaluation on RTX 5090} (\texttt{scripts/run\_lavdf\_av\_benchmark.py}, frozen \texttt{CLIP-ViT-L/14} + \texttt{WavLM-Large}). Trained on official zero-speaker-overlap \texttt{LAV-DF train} ($2{,}000$ clips balanced across \texttt{RR}/\texttt{FR}/\texttt{RF}/\texttt{FF}, median sparse splice $0.60$\,s inside $4.0$\,s windows), conformally calibrated once on \texttt{LAV-DF dev}, and evaluated zero-shot across $800$ \texttt{HQ} and $800$ \texttt{AV-Degraded} (H.264/blur/noise + $3.6$\,kHz lowpass/SNR) test clips.}
+\label{tab:lavdf_track3}
+\vspace{2pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lcccccccccc@{}}
+\toprule
+\textbf{Model Variant (Real HF \texttt{CLIP-L/14 + WavLM-Large})} & \textbf{HQ AUC} & \textbf{HQ EER} & \textbf{V / A Track} & \textbf{4-Way} & \textbf{Bleed} & \textbf{V-mAP} & \textbf{A-mAP} & \textbf{AV-mAP} & \textbf{Deg.\ AUC /} & \textbf{Cross-AUC /} \\
+ & (\%) $\uparrow$ & (\%) $\downarrow$ & \textbf{AUC} $\uparrow$ & \textbf{Attr.} $\uparrow$ & V$\leftarrow$RF $\downarrow$ & \multicolumn{3}{c}{@[0.30:0.70] (\%) $\uparrow$} & \textbf{AV-mAP} $\uparrow$ & \textbf{Pol.\ $W_1$} $\uparrow$/$\downarrow$ \\
+\midrule
+HoST-MoE Visual-Only (\texttt{Silent-Prior} $\mathbf{e}_\emptyset$) & 81.83 & 26.00 & 98.84 / 50.00 & 46.00 & 0.5\% & 77.18 & 0.00 & 38.59 & 80.63 / 35.27 & 77.14 / 5.03\% \\
+HoST-MoE Track 3 AV (w/o \texttt{KP-Verify}) & 98.71 & 4.00 & 99.15 / \textbf{100.0} & \textbf{93.00} & 5.5\% & 78.22 & \textbf{93.72} & 85.97 & 97.31 / 84.05 & 96.02 / 2.03\% \\
+\textbf{HoST-MoE Track 3 AV Full (+ \texttt{KP-Verify})} & \textbf{98.77} & \textbf{3.08} & \textbf{99.27} / \textbf{100.0} & 92.88 & \textbf{3.5\%} & \textbf{82.34} & 93.71 & \textbf{88.02} & \textbf{98.28} / \textbf{86.63} & \textbf{97.36} / \textbf{1.18\%} \\
+\bottomrule
+\end{tabular}%
+}
+\vspace{-4pt}
+\end{table*}
