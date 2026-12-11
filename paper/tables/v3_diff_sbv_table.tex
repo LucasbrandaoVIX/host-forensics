@@ -1,0 +1,31 @@
+% Auto-generated from paper/figures/v3_diff_sbv_results.json (RTX 5090 BF16)
+\begin{table*}[t]
+\centering
+\caption{\textbf{Causal Impact of Diffusion-Era Self-Blended Host Forgeries (\texttt{Diff-SBV} via \texttt{SD-VAE} + \texttt{Vocos-SBV})} (\texttt{scripts/prepare\_diff\_sbv\_data.py}, \texttt{scripts/train\_diff\_sbv\_v3.py}, \texttt{scripts/eval\_v3\_all\_tiers.py}). All test benchmarks (\texttt{DF40-14}, \texttt{TalkingHeadBench-6}, \texttt{LatentSync-1.6}, \texttt{F5-TTS}) remain \textbf{100\% strictly zero-shot}---only authentic training videos (\texttt{FF++ train} + \texttt{LAV-DF train RR}) were passed through frozen \texttt{sd-vae-ft-mse} and \texttt{Vocos} during training.}
+\label{tab:diff_sbv_v3}
+\vspace{2pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lccccccccc@{}}
+\toprule
+\multicolumn{10}{c}{\textbf{(a) Visual Models (Zero-Shot Across Tier 2 \texttt{DF40-14}, Tier 3 \texttt{THB-6} \& \texttt{LatentSync-1.6}, Tier 4 Localized \texttt{LS1.6})}} \\
+\midrule
+\textbf{Model} & \textbf{DF40-14} & \textbf{HeyGen} & \textbf{InSwp.} & \textbf{DF40} & \textbf{THB-6} & \textbf{AniP-A} & \textbf{LS1.6 Full} & \textbf{LS1.6 Loc} & \textbf{YouTube} \\
+ & \textbf{Mean} $\uparrow$ & (Comm.) & (Swap) & \textbf{FAR} $\downarrow$ & \textbf{Mean} $\uparrow$ & (Tier 4) & \textbf{AUROC} $\uparrow$ & ($\sim\!1.1\text{s}$) $\uparrow$ & \textbf{OOD FAR} $\downarrow$ \\
+\midrule
+HoST-MoE $v_2$ \texttt{CLIP-L/14} (Standard SBV) & 91.34 & 96.69 & 91.97 & 5.00\% & 78.99 & 64.29 & 85.68 & 69.12 & 40.0\% \\
+\textbf{HoST-MoE $v_3$ \texttt{CLIP-L/14} (+ \texttt{Diff-SBV})} & \textbf{92.27} & \textbf{99.75} & 97.28 & 2.50\% & \textbf{81.55} & \textbf{69.19} & \textbf{90.08} & \textbf{71.44} & 8.0\% \\
+HoST-MoE $v_3$ \texttt{DINOv3-L/16} (+ \texttt{Diff-SBV}) & 81.92 & 72.41 & 95.78 & 5.00\% & 41.07 & 13.62 & 77.76 & 68.16 & 4.0\% \\
+HoST-MoE $v_3$ Fusion (\texttt{CLIP+DINOv3}, Val-Cal.) & 88.71 & 93.81 & \textbf{97.62} & \textbf{0.00\%} & 64.05 & 40.03 & 85.12 & 69.28 & \textbf{0.0\%} \\
+\midrule
+\multicolumn{10}{c}{\textbf{(b) Track 3 Audio-Visual Models (\texttt{LAV-DF} Official + Zero-Shot 2025 \texttt{LatentSync-1.6 + F5-TTS} Temporal Localization)}} \\
+\midrule
+\textbf{Model} & \textbf{LAV-DF HQ} & \textbf{4-Way} & \textbf{LAV-DF} & \textbf{HQ$\leftrightarrow$Deg} & \textbf{2025 A-Trk} & \textbf{2025 V-mAP} & \textbf{2025 A-mAP} & \textbf{2025 AV-mAP} & \textbf{2025 FAR} \\
+ & \textbf{AUROC} $\uparrow$ & \textbf{Attr.} $\uparrow$ & \textbf{Bleed} $\downarrow$ & \textbf{X-AUC / $W_1$} & \textbf{AUROC} $\uparrow$ & (\texttt{LS1.6}) $\uparrow$ & (\texttt{F5-TTS}) $\uparrow$ & \textbf{@[0.3:0.7]} $\uparrow$ & (\texttt{OOD}) $\downarrow$ \\
+\midrule
+Track 3 AV $v_1$ (\texttt{LAV-DF} Only + \texttt{KP-Verify}) & 98.77 & 92.88 & 3.5\% & 97.36 / 1.18\% & \textbf{92.48} & 0.26 & 25.35 & 12.80 & 12.0\% \\
+\textbf{Track 3 AV $v_2$ (+ \texttt{Diff-SBV} + \texttt{Vocos-SBV})} & \textbf{99.21} & \textbf{94.62} & \textbf{2.5\%} & \textbf{97.86 / 0.99\%} & 91.12 & \textbf{23.66} & \textbf{63.25} & \textbf{43.45} & \textbf{8.0\%} \\
+\bottomrule
+\end{tabular}%
+}
+\vspace{-4pt}
+\end{table*}
