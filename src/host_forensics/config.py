@@ -81,6 +81,10 @@ class ReadoutConfig:
     max_proposals: int = 20
     mask_base_channels: int = 128
     default_far_budget: float = 0.05
+    # HoST-MoE v4 anti-bleed & localized temporal pooling controls (defaults preserve v3 exactly)
+    kp_detach_audio: bool = False
+    kp_residual_scale: float = 1.0
+    temporal_pool_mode: str = "mean_peak"  # "mean_peak" (v3) or "lse_peak" (v4)
 
 
 @dataclass
@@ -96,6 +100,7 @@ class LossConfig:
     lambda_mask_bce: float = 1.0
     lambda_mask_dice: float = 1.0
     lambda_mask_boundary: float = 0.5
+    lambda_anti_bleed: float = 0.0  # >0 enables explicit RF/FR cross-track anti-bleed loss (v4)
     mil_top_host_ratio: float = 0.25
     mil_bottom_fake_ratio: float = 0.10
     mil_margin: float = 0.60

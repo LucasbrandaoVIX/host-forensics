@@ -28,7 +28,13 @@ from typing import Any
 import torch
 from torch.utils.data import Dataset
 
-from host_forensics.data.transforms import AudioDegradation, CompoundDegradationAndLaundering, SelfBlendedVideoAug
+from host_forensics.data.transforms import (
+    AudioDegradation,
+    CompoundDegradationAndLaundering,
+    KinematicDiffSBVAug,
+    SelfBlendedVideoAug,
+)
+from host_forensics.data.video_io import IMAGENET_MEAN, IMAGENET_STD
 from host_forensics.losses.forensic_losses import BatchTargets
 
 
@@ -44,7 +50,8 @@ class UnifiedForensicManifestDataset(Dataset[dict[str, Any]]):
         clip_duration_sec: float = 4.0,
         augment: CompoundDegradationAndLaundering | None = None,
         audio_augment: AudioDegradation | None = None,
-        sbv_augment: SelfBlendedVideoAug | None = None,
+        sbv_augment: SelfBlendedVideoAug | KinematicDiffSBVAug | None = None,
+        random_tight_crop_prob: float = 0.0,
     ) -> None:
         super().__init__()
         self.manifest_path = Path(manifest_path)
@@ -55,6 +62,9 @@ class UnifiedForensicManifestDataset(Dataset[dict[str, Any]]):
         self.augment = augment
         self.audio_augment = audio_augment
         self.sbv_augment = sbv_augment
+        self.random_tight_crop_prob = random_tight_crop_prob
+        self._im_mean = torch.tensor(IMAGENET_MEAN, dtype=torch.float32).view(1, 3, 1, 1)
+        self._im_std = torch.tensor(IMAGENET_STD, dtype=torch.float32).view(1, 3, 1, 1)
 
         with open(self.manifest_path, "r", encoding="utf-8") as f:
             self.records: list[dict[str, Any]] = [
@@ -66,7 +76,11 @@ class UnifiedForensicManifestDataset(Dataset[dict[str, Any]]):
 
     def __getitem__(self, idx: int) -> dict[str, Any]:
         rec = self.records[idx]
-        video: torch.Tensor = torch.load(rec["video_tensor_pt"], map_location="cpu", weights_only=True).float()
+        raw_v: torch.Tensor = torch.load(rec["video_tensor_pt"], map_location="cpu", weights_only=True)
+        if raw_v.dtype == torch.uint8:
+            video = (raw_v.float().div_(255.0) - self._im_mean) / self._im_std
+        else:
+            video = raw_v.float()
         if video.shape[0] != self.num_frames:
             t_idx = torch.linspace(0, video.shape[0] - 1, self.num_frames).round().long()
             video = video[t_idx]
@@ -89,7 +103,8 @@ class UnifiedForensicManifestDataset(Dataset[dict[str, Any]]):
 
         has_mask = bool(rec.get("mask_tensor_pt"))
         if has_mask:
-            gt_mask = torch.load(rec["mask_tensor_pt"], map_location="cpu", weights_only=True).float()
+            raw_m = torch.load(rec["mask_tensor_pt"], map_location="cpu", weights_only=True)
+            gt_mask = raw_m.float().div_(255.0) if raw_m.dtype == torch.uint8 else raw_m.float()
             if gt_mask.ndim == 4 and gt_mask.shape[1] == 1:
                 gt_mask = gt_mask.squeeze(1)
             if gt_mask.shape[0] != self.num_frames:
@@ -102,6 +117,28 @@ class UnifiedForensicManifestDataset(Dataset[dict[str, Any]]):
         else:
             gt_mask = torch.zeros(self.num_frames, self.img_size, self.img_size, dtype=torch.float32)
 
+        # Optional dual-scale online zoom (2.0x -> ~1.3x tight face crop) synchronized across video & mask
+        if self.random_tight_crop_prob > 0.0 and float(torch.rand(1).item()) < self.random_tight_crop_prob:
+            frac = float(torch.empty(1).uniform_(0.60, 0.72).item())
+            ch = max(32, int(round(self.img_size * frac)))
+            max_off = self.img_size - ch
+            y0 = int(round(0.5 * max_off + float(torch.empty(1).uniform_(-0.15, 0.15).item()) * max_off))
+            x0 = int(round(0.5 * max_off + float(torch.empty(1).uniform_(-0.15, 0.15).item()) * max_off))
+            y0 = max(0, min(y0, max_off))
+            x0 = max(0, min(x0, max_off))
+            video = torch.nn.functional.interpolate(
+                video[:, :, y0 : y0 + ch, x0 : x0 + ch],
+                size=(self.img_size, self.img_size),
+                mode="bicubic",
+                align_corners=False,
+            )
+            if has_mask:
+                gt_mask = torch.nn.functional.interpolate(
+                    gt_mask[:, y0 : y0 + ch, x0 : x0 + ch].unsqueeze(1),
+                    size=(self.img_size, self.img_size),
+                    mode="nearest",
+                ).squeeze(1)
+
         vid_label = float(rec["video_label"])
         vis_label = float(rec.get("visual_label", rec["video_label"]))
         aud_label = float(rec.get("audio_label", 0.0))
@@ -110,16 +147,21 @@ class UnifiedForensicManifestDataset(Dataset[dict[str, Any]]):
         vis_iv = [tuple(map(float, seg)) for seg in (raw_viv or [])]
         aud_iv = [tuple(map(float, seg)) for seg in (raw_aiv or [])]
 
-        # Optional online Self-Blended Video (SBV/SBI) pseudo-fake synthesis strictly on authentic clips
+        # Optional online Self-Blended Video (SBV/Kinematic-Diff-SBV) pseudo-fake synthesis strictly on authentic clips
         if self.sbv_augment is not None and vid_label < 0.5 and vis_label < 0.5:
-            video_sbv, mask_sbv, applied = self.sbv_augment(video)
+            clip_dur = float(rec.get("duration_sec", self.clip_duration_sec))
+            if isinstance(self.sbv_augment, KinematicDiffSBVAug):
+                video_sbv, mask_sbv, iv_sbv, applied = self.sbv_augment(video, duration_sec=clip_dur)
+            else:
+                video_sbv, mask_sbv, applied = self.sbv_augment(video)
+                iv_sbv = [(0.0, clip_dur)]
             if applied:
                 video = video_sbv
                 gt_mask = mask_sbv
                 has_mask = True
                 vid_label = 1.0
                 vis_label = 1.0
-                vis_iv = [(0.0, float(rec.get("duration_sec", self.clip_duration_sec)))]
+                vis_iv = iv_sbv
                 raw_viv = vis_iv
 
         if self.augment is not None:

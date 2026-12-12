@@ -390,6 +390,29 @@ class HeterogeneousForensicLoss(nn.Module):
             + self.cfg.lambda_mask_boundary * m_bnd
         )
 
+        # 6. Explicit Cross-Track Anti-Bleed Hard-Negative Loss (v4: RF->visual=0, FR->audio=0)
+        loss_anti_bleed = zero
+        if self.cfg.lambda_anti_bleed > 0.0 and out.has_audio.any():
+            ab_terms: list[torch.Tensor] = []
+            aud_active = out.has_audio.bool()
+            rf_mask = (vis_y < 0.5) & (aud_y > 0.5) & aud_active
+            if bool(rf_mask.any().item()):
+                v_rf = out.visual_track_logit[rf_mask].float()
+                ab_terms.append(F.binary_cross_entropy_with_logits(v_rf, torch.zeros_like(v_rf)))
+                v_pts: torch.Tensor = out.visual_pyramid["point_logits"]  # type: ignore[assignment]
+                v_pts_rf = v_pts[rf_mask].float()
+                ab_terms.append(0.5 * F.binary_cross_entropy_with_logits(v_pts_rf, torch.zeros_like(v_pts_rf)))
+            fr_mask = (vis_y > 0.5) & (aud_y < 0.5) & aud_active
+            if bool(fr_mask.any().item()):
+                a_fr = out.audio_track_logit[fr_mask].float()
+                ab_terms.append(F.binary_cross_entropy_with_logits(a_fr, torch.zeros_like(a_fr)))
+                if out.audio_pyramid is not None:
+                    a_pts: torch.Tensor = out.audio_pyramid["point_logits"]  # type: ignore[assignment]
+                    a_pts_fr = a_pts[fr_mask].float()
+                    ab_terms.append(0.5 * F.binary_cross_entropy_with_logits(a_pts_fr, torch.zeros_like(a_pts_fr)))
+            if ab_terms:
+                loss_anti_bleed = torch.stack(ab_terms).sum()
+
         total = (
             self.cfg.lambda_cls * loss_cls
             + self.cfg.lambda_polarization * loss_pol
@@ -397,6 +420,7 @@ class HeterogeneousForensicLoss(nn.Module):
             + self.cfg.lambda_host_align * loss_host_align
             + loss_tfl
             + loss_mask
+            + self.cfg.lambda_anti_bleed * loss_anti_bleed
         )
 
         return {
@@ -407,4 +431,5 @@ class HeterogeneousForensicLoss(nn.Module):
             "loss_host_align": loss_host_align,
             "loss_tfl": loss_tfl,
             "loss_mask": loss_mask,
+            "loss_anti_bleed": loss_anti_bleed,
         }

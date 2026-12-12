@@ -149,6 +149,8 @@ class HoSTForensicsModel(nn.Module):
             audio_dim=self.cfg.readout.hidden_dim,
             out_dim=self.cfg.readout.hidden_dim,
             dropout_prob=self.cfg.train.modality_dropout_prob,
+            detach_audio=self.cfg.readout.kp_detach_audio,
+            residual_scale=self.cfg.readout.kp_residual_scale,
         )
 
         # Attention pooling + affine-invariant frame anomaly evidence summary for Visual Pyramid

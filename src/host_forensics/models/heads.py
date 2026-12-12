@@ -35,10 +35,20 @@ class TemporalProposal:
 class KinematicProsodicVerifier(nn.Module):
     """Directional cross-modal verifier checking peripheral/head kinematics against audio prosody."""
 
-    def __init__(self, visual_dim: int, audio_dim: int, out_dim: int, dropout_prob: float = 0.35) -> None:
+    def __init__(
+        self,
+        visual_dim: int,
+        audio_dim: int,
+        out_dim: int,
+        dropout_prob: float = 0.35,
+        detach_audio: bool = False,
+        residual_scale: float = 1.0,
+    ) -> None:
         super().__init__()
         self.out_dim = out_dim
         self.modality_dropout_prob = dropout_prob
+        self.detach_audio = detach_audio
+        self.residual_scale = residual_scale
 
         self.kin_attn = nn.Linear(visual_dim, 1)
         self.kin_proj = nn.Linear(visual_dim, out_dim)
@@ -96,13 +106,19 @@ class KinematicProsodicVerifier(nn.Module):
         if audio_tokens is None or active_mask.sum() == 0:
             return self.norm(silent_ctx)
 
-        kv_aud = self.aud_proj(audio_tokens)  # (B, T_a, out_dim)
+        aud_in = audio_tokens.detach() if self.detach_audio else audio_tokens
+        kv_aud = self.aud_proj(aud_in)  # (B, T_a, out_dim)
+        if self.detach_audio:
+            kv_aud = F.layer_norm(kv_aud, (self.out_dim,))
         matched_aud, _ = self.cross_attn(query=q_kin, key=kv_aud, value=kv_aud, need_weights=False)
         disc = self.discrepancy_mlp(torch.cat([q_kin, q_kin - matched_aud], dim=-1))
 
         gate = active_mask.view(b, 1, 1).to(dtype=visual_tokens.dtype)
         fused = gate * disc + (1.0 - gate) * silent_ctx
-        return self.norm(fused)
+        out_norm = self.norm(fused)
+        if self.residual_scale != 1.0:
+            out_norm = self.residual_scale * 3.0 * torch.tanh(out_norm / 3.0)
+        return out_norm
 
 
 def temporal_soft_nms_1d(
@@ -239,7 +255,13 @@ class MultiScaleTemporalPyramidDecoder(nn.Module):
 
         probs = torch.sigmoid(cat_logits.float())
         peak_logit = cat_logits.float().max(dim=1).values
-        track_logit = 0.5 * global_logit.float() + 0.5 * peak_logit
+        if getattr(self.cfg, "temporal_pool_mode", "mean_peak") == "lse_peak":
+            tau = 0.5
+            n_pts = max(1, cat_logits.shape[1])
+            lse_logit = tau * (torch.logsumexp(cat_logits.float() / tau, dim=1) - float(torch.log(torch.tensor(float(n_pts))).item()))
+            track_logit = 0.35 * global_logit.float() + 0.35 * lse_logit + 0.30 * peak_logit
+        else:
+            track_logit = 0.5 * global_logit.float() + 0.5 * peak_logit
 
         proposals_batch: list[list[TemporalProposal]] = []
         if self.training:
