@@ -1,0 +1,28 @@
+% Auto-generated from paper/figures/host_xl_results.json (RTX 5090 BF16)
+\begin{table*}[t]
+\centering
+\caption{\textbf{Full-Budget Scaling Study: \texttt{HoST-MoE-XL} (\texttt{SigLIP-SO400M-384} Visual \& \texttt{CLIP-L/14-336 + WavLM-Large} Track 3 AV)} (\texttt{scripts/train\_host\_xl.py}, \texttt{scripts/eval\_host\_xl.py}). Training from scratch at native high resolution ($384^2$ / $336^2$, \texttt{LoRA} $r{=}32$, $6.8\text{k}$--$8.0\text{k}$ clips, \texttt{Multi-VAE} \texttt{SD-1.5+SDXL} + \texttt{Prosody-Disrupted Vocos-SBV}) sets new records on modern \texttt{DF40} face swaps ($97.5\text{--}100.0\%$), official \texttt{LAV-DF} ($99.98\%$ AUROC, $0.50\%$ EER, $3.0\%$ FAR), and zero-shot 2025 \texttt{F5-TTS} ($98.88\%$ \texttt{RF}/\texttt{FF} AUROC), while surfacing two concrete scaling lessons (per-source real/fake ratio balance and \texttt{KP-Verify} gradient decoupling).}
+\label{tab:host_xl}
+\vspace{2pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lccccccccc@{}}
+\toprule
+\multicolumn{10}{c}{\textbf{(a) \texttt{HoST-MoE-XL} Visual (\texttt{SigLIP-SO400M-384}, $489.1\text{M}$ / $25.9\text{M}$ trainable, Native $384^2$, $10$f, Zero-Shot \texttt{DF40})}} \\
+\midrule
+\textbf{Model} & \textbf{HeyGen} & \textbf{InSwp.} & \textbf{UniFace} & \textbf{BlendF.} & \textbf{SimSw.} & \textbf{FSGAN} & \textbf{MobSw.} & \textbf{SadTalk.} & \textbf{2025 YT FAR} \\
+\midrule
+\textbf{HoST-MoE-XL (\texttt{SigLIP-SO400M-384})} & \textbf{100.00} & \textbf{99.88} & \textbf{99.25} & \textbf{98.31} & \textbf{98.31} & 97.81 & \textbf{97.69} & \textbf{97.53} & \textbf{0.00\%} \\
+\midrule
+\multicolumn{10}{c}{\textbf{(b) \texttt{HoST-MoE-XL} Track 3 AV (\texttt{CLIP-L/14-336 + WavLM-Large}, $642.0\text{M}$ / $23.1\text{M}$ trainable, Native $336^2$, $16$f, $8\text{k}$ Clips)}} \\
+\midrule
+\textbf{Model} & \textbf{LAV-DF HQ} & \textbf{HQ EER} & \textbf{HQ FAR} & \textbf{LAV-DF Deg} & \textbf{HQ$\leftrightarrow$Deg} & \textbf{2025 Overall} & \textbf{2025 RF} & \textbf{2025 FF} & \textbf{2025 A-mAP /} \\
+ & \textbf{AUROC} $\uparrow$ & (\%) $\downarrow$ & ($\le 5\%$) $\downarrow$ & \textbf{AUROC} $\uparrow$ & \textbf{X-AUC} $\uparrow$ & \textbf{AUROC / F1} $\uparrow$ & (\texttt{F5-TTS}) $\uparrow$ & (\texttt{LS1.6+F5}) $\uparrow$ & \textbf{A-IoU} $\uparrow$ \\
+\midrule
+Track 3 AV $v_1$ ($2\text{k}$ clips, $224^2$) & 98.77 & 3.08 & 12.5\% & 98.28 & 97.36 & 76.29 / 58.18 & 87.12 & 88.00 & 25.35 / 40.01 \\
+Track 3 AV $v_2$ ($3\text{k}$ clips, $224^2$, \texttt{Vocos}) & 99.21 & 3.00 & 12.0\% & 98.47 & 97.86 & 69.39 / 62.50 & 72.48 & 78.72 & 63.25 / 65.73 \\
+\textbf{Track 3 AV-XL ($8\text{k}$ clips, $336^2$, \texttt{Prosody-Vocos})} & \textbf{99.98} & \textbf{0.50} & \textbf{3.0\%} & \textbf{99.66} & \textbf{98.38} & \textbf{82.53 / 78.74} & \textbf{98.88} & \textbf{98.88} & \textbf{63.41 / 77.75} \\
+\bottomrule
+\end{tabular}%
+}
+\vspace{-4pt}
+\end{table*}

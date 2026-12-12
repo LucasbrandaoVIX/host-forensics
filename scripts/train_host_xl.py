@@ -113,7 +113,7 @@ def build_av_clip336_cfg(epochs: int, lr: float) -> HoSTConfig:
     cfg.train.batch_size = 2
     cfg.train.eval_batch_size = 2
     cfg.train.grad_accum_steps = 8
-    cfg.train.num_workers = 0
+    cfg.train.num_workers = 4
     cfg.train.epochs_stage1 = epochs
     cfg.train.epochs_stage2 = 0
     cfg.train.warmup_epochs = 1

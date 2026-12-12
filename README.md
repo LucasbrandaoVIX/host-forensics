@@ -83,8 +83,8 @@ All numbers below were measured directly on a single **NVIDIA RTX 5090 (32 GB, B
 
 | Benchmark | HoST-MoE Variant | AUROC ↑ | EER / FAR ↓ | Localization | Baseline / Ablation |
 | :--- | :--- | :---: | :---: | :--- | :--- |
-| **`LAV-DF` Official (HQ)** | Track 3 AV `v2` (`+ KP-Verify + Diff/Vocos`) | **`99.21%`** | `3.00%` EER · `2.5%` Bleed | **`94.62%` 4-Way Attr** · `85.36%` AV-mAP | AV `v1`: `98.77%` AUC / **`88.02%` AV-mAP** |
-| **`LAV-DF` Degraded + `HQ↔Deg`** | Track 3 AV `v2` (`+ KP-Verify + Diff/Vocos`) | **`98.47%`** | **`0.99%` $W_1$** (`97.86%` X-AUC) | `83.81%` AV-mAP (`86.63%` in `v1`) | w/o `KP-Verify`: `97.31%` AUC / `2.03%` $W_1$ |
+| **`LAV-DF` Official (HQ)** | Track 3 AV-XL (`CLIP-336`, `8k` clips) | **`99.98%`** | **`0.50%` EER · `3.0%` FAR** | `99.12%` MID-Acc (`FR 99.9% / RF 100% / FF 100%`) | AV `v2`: `99.21%` / **`94.62%` 4-Way Attr** · AV `v1`: **`88.02%` AV-mAP** |
+| **`LAV-DF` Degraded + `HQ↔Deg`** | Track 3 AV-XL (`CLIP-336`, `8k` clips) | **`99.66%`** | **`1.08%` EER** (`98.38%` X-AUC) | `97.75%` MID-Acc | AV `v2`: **`0.99%` $W_1$** / `83.8%` AV-mAP |
 | **`FF++ c23 Test`** | `DINOv3-L/16` (`Dual-Host-Norm + SBV`) | **`97.23%`** | **`3.33%` FAR** (`92.5%` MID-Acc) | **`48.82%` mIoU** (`2.02%` FP) | `Effort-DINOv3`: `94.46%` AUC (no mask) |
 | **`FF++ c23 Test`** | `CLIP-L/14` (`Dual-Host-Norm + SBV`) | **`96.15%`** | **`3.33%` FAR** (`1.95%` Strict FP) | **`48.99%` mIoU** (`32.8%` Strict J&F) | `Effort-CLIP`: `93.52%` AUC (`9.17%` FAR) |
 
@@ -93,8 +93,8 @@ All numbers below were measured directly on a single **NVIDIA RTX 5090 (32 GB, B
 | Benchmark / Generator | Best HoST-MoE | AUROC ↑ | Real FAR ↓ | Key Highlights |
 | :--- | :--- | :---: | :---: | :--- |
 | **`DF40-14` Mean (14 modern unseen generators, 600 clips)** | `CLIP-L/14 v3 (Diff-SBV)` | **`92.27%`** | **`2.50%`** | `v2` was `91.34%` at `5.0%` FAR → **FAR cut in half** |
-| ↳ `HeyGen` (Commercial) · `FSGAN` · `FaceDancer` | `CLIP-L/14 v3 (Diff-SBV)` | **`99.75%` / `98.19%` / `97.34%`** | `2.50%` | `HeyGen` reaches **`97.5%` TPR** at fixed threshold |
-| ↳ `InSwapper` · `BlendFace` · `SadTalker` · `SimSwap` | `CLIP v3` / `Fusion v3` | **`97.62%` / `96.38%` / `95.12%` / `92.28%`** | **`0.0%`–`2.5%`** | `+5.3` to `+6.5` pts jump from `Diff-SBV` |
+| ↳ `HeyGen` (Commercial) · `InSwapper` · `UniFace` | `SigLIP-384 XL` / `CLIP v3` | **`100.0%` / `99.88%` / `99.25%`** | `2.5%`–`5.0%` | `CLIP v3`: `HeyGen 99.75%`, `FSGAN 98.19%`, `FaceDancer 97.34%` |
+| ↳ `BlendFace` · `SimSwap` · `SadTalker` · `MobileSwap` | `SigLIP-384 XL` / `CLIP v3` | **`98.31%` / `98.31%` / `97.53%` / `97.69%`** | `2.5%`–`5.0%` | `+5.3` to `+11.8` pts jump from `Diff-SBV` + `384px` |
 | **`FaceShifter`** (Unseen high-fidelity swap) | `DINOv3-L/16 v2` | **`80.25%`** | `3.33%` | **`+10.06` pts** over `Effort-DINOv3` (`70.19%`); **`40.48%` zero-shot mIoU** |
 | **`Celeb-DF-v2`** / **`Google DFD`** | `DINOv3 v2` / `CLIP Strict` | **`82.14%`** / **`77.44%`** | `13.3%` / **`3.33%`** | `#1` 5-bench pooled `MID-Acc` (**`73.92%`**) |
 
@@ -104,7 +104,7 @@ Tested on all 6 portrait-diffusion families of `TalkingHeadBench` (`720` clips) 
 
 | Frontier Benchmark (2024–2025) | Before (`v2` / `AV v1`) | After (`v3 Diff-SBV` / `AV v2`) | Gain |
 | :--- | :---: | :---: | :--- |
-| **`SWivid/F5-TTS` 2025 Voice Cloning (Audio Track)** | **`92.48%` AUROC** (`0.0%` bleed) | **`91.12%` AUROC** (`0.0%` bleed) | **`+6.32` pts from `KP-Verify`** over w/o KP (`86.16%`) |
+| **`SWivid/F5-TTS` 2025 (`RF` & Joint `FF` with `LS1.6`)** | `87.12%` / `88.00%` (`AV v1`) | **`98.88%` / `98.88%`** (`AV-XL 336px`) | **`+11.8` / `+10.9` pts** (`A-IoU 77.8%`, `F1 78.7%`, `FAR 8%`) |
 | **`ByteDance/LatentSync-1.6` 512px (Full-Clip Visual)** | `85.68%` AUC (`24%` EER) | **`90.08%` AUC (`16%` EER)** | **`+4.40` pts AUROC** |
 | ↳ **YouTube Interview OOD Real FAR** | `40.0%` (`CLIP v2`) | **`8.0%`** (`CLIP v3`) / **`0.0%`** (`Fusion`) | **`5×` reduction in OOD false alarms** |
 | **`TalkingHeadBench` Full 6-Gen (720 clips)** | `78.99%` (`4.17%` FAR) | **`81.55%` (`3.33%` FAR)** | `LivePortrait 82.6%` · `Hallo2 82.1%` · `Hallo 82.0%` |

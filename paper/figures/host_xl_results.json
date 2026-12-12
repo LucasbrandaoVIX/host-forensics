@@ -1,0 +1,238 @@
+{
+  "visual_xl": {
+    "label": "HoST-MoE-XL Visual (SigLIP-SO400M-384, Native 384px, 10f, Multi-VAE Diff-SBV)",
+    "ffpp_test": {
+      "auroc": 90.23,
+      "eer": 20.0,
+      "cross_auc": 69.95,
+      "mid_acc": 80.83,
+      "realized_far": 5.0,
+      "spatial": {
+        "miou": 37.36,
+        "boundary_f": 9.83,
+        "j_and_f": 23.6,
+        "pristine_fp_area": 2.22
+      }
+    },
+    "faceshifter": {
+      "auroc": 72.23,
+      "eer": 34.17,
+      "cross_auc": 61.69,
+      "mid_acc": 61.67,
+      "realized_far": 5.0,
+      "spatial": {
+        "miou": 20.37,
+        "boundary_f": 7.21,
+        "j_and_f": 13.79,
+        "pristine_fp_area": 2.22
+      }
+    },
+    "celebdf": {
+      "auroc": 68.45,
+      "eer": 38.33,
+      "cross_auc": 49.03,
+      "mid_acc": 60.0,
+      "realized_far": 30.83
+    },
+    "dfd": {
+      "auroc": 59.06,
+      "eer": 45.83,
+      "cross_auc": 44.79,
+      "mid_acc": 56.25,
+      "realized_far": 62.5
+    },
+    "df40_14": {
+      "mean_14gen_auroc": 87.72,
+      "real_far": 5.0,
+      "per_generator": {
+        "InSwapper": {
+          "family": "Face Swap",
+          "auroc": 99.88,
+          "tpr": 100.0
+        },
+        "HeyGen": {
+          "family": "Commercial Avatar/Lip-Sync",
+          "auroc": 100.0,
+          "tpr": 100.0
+        },
+        "FaceDancer": {
+          "family": "Face Swap",
+          "auroc": 50.44,
+          "tpr": 5.0
+        },
+        "BlendFace": {
+          "family": "Face Swap",
+          "auroc": 98.31,
+          "tpr": 95.0
+        },
+        "SimSwap": {
+          "family": "Face Swap",
+          "auroc": 98.31,
+          "tpr": 90.0
+        },
+        "UniFace": {
+          "family": "Unified Swap",
+          "auroc": 99.25,
+          "tpr": 95.0
+        },
+        "MobileSwap": {
+          "family": "Face Swap",
+          "auroc": 97.69,
+          "tpr": 92.5
+        },
+        "FSGAN": {
+          "family": "Face Swap/Reenact",
+          "auroc": 97.81,
+          "tpr": 90.0
+        },
+        "DeepFaceLab": {
+          "family": "Production Face Swap",
+          "auroc": 93.75,
+          "tpr": 77.5
+        },
+        "SadTalker": {
+          "family": "Audio Talking Head",
+          "auroc": 97.53,
+          "tpr": 95.0
+        },
+        "HyperReenact": {
+          "family": "Neural Reenactment",
+          "auroc": 86.0,
+          "tpr": 50.0
+        },
+        "MCNet": {
+          "family": "Neural Reenactment",
+          "auroc": 72.97,
+          "tpr": 35.0
+        },
+        "TPSM": {
+          "family": "Motion Transfer",
+          "auroc": 81.19,
+          "tpr": 57.5
+        },
+        "OneShot": {
+          "family": "Talking Head",
+          "auroc": 54.91,
+          "tpr": 7.5
+        }
+      }
+    },
+    "thb_6gen": {
+      "mean_6gen_auroc": 55.25,
+      "real_far": 5.0,
+      "per_generator": {
+        "EmoPortrait": {
+          "auroc": 47.66,
+          "tpr": 9.0
+        },
+        "AniPortraitVideo": {
+          "auroc": 51.62,
+          "tpr": 15.0
+        },
+        "Hallo2": {
+          "auroc": 48.98,
+          "tpr": 18.0
+        },
+        "LivePortrait": {
+          "auroc": 74.98,
+          "tpr": 44.0
+        },
+        "Hallo": {
+          "auroc": 59.79,
+          "tpr": 22.0
+        },
+        "AniPortraitAudio": {
+          "auroc": 48.46,
+          "tpr": 12.0
+        }
+      }
+    },
+    "stress25_vis": {
+      "real_far": 0.0,
+      "latentsync_localized_vs_rr": {
+        "auroc": 50.48,
+        "eer": 48.0,
+        "tpr": 0.0
+      },
+      "latentsync_fullclip_vs_rr": {
+        "auroc": 59.04,
+        "eer": 44.0,
+        "tpr": 0.0
+      }
+    }
+  },
+  "audio_visual_xl": {
+    "label": "HoST-MoE-XL Track 3 AV (CLIP-L/14-336 + WavLM-Large + KP-Verify, 8k Clips, Multi-VAE + Prosody-Vocos)",
+    "lavdf_hq": {
+      "num_clips": 800,
+      "overall_auroc": 99.98,
+      "eer": 0.5,
+      "mid_acc": 99.12,
+      "mid_f1": 99.42,
+      "realized_far": 3.0,
+      "attribution_acc": 73.25,
+      "visual_track_auroc": 86.83,
+      "audio_track_auroc": 100.0,
+      "auroc_fr_vs_rr": 99.93,
+      "auroc_rf_vs_rr": 100.0,
+      "auroc_ff_vs_rr": 100.0,
+      "cross_track_bleed_v_on_rf": 100.0,
+      "cross_track_bleed_a_on_fr": 3.5,
+      "tfl": {
+        "v_map": 7.56,
+        "a_map": 45.29,
+        "av_map": 26.42,
+        "v_event_iou": 67.79,
+        "a_event_iou": 82.54
+      }
+    },
+    "lavdf_deg": {
+      "num_clips": 800,
+      "overall_auroc": 99.66,
+      "eer": 1.08,
+      "mid_acc": 97.75,
+      "mid_f1": 98.51,
+      "realized_far": 6.0,
+      "attribution_acc": 71.62,
+      "visual_track_auroc": 85.96,
+      "audio_track_auroc": 100.0,
+      "auroc_fr_vs_rr": 98.98,
+      "auroc_rf_vs_rr": 100.0,
+      "auroc_ff_vs_rr": 100.0,
+      "cross_track_bleed_v_on_rf": 99.0,
+      "cross_track_bleed_a_on_fr": 5.0,
+      "tfl": {
+        "v_map": 7.62,
+        "a_map": 45.19,
+        "av_map": 26.4,
+        "v_event_iou": 67.45,
+        "a_event_iou": 81.87
+      }
+    },
+    "lavdf_hq_deg_cross_auc": 98.38,
+    "lavdf_hq_deg_w1": 1.44,
+    "stress25_av": {
+      "num_clips": 100,
+      "overall_auroc": 82.53,
+      "eer": 24.67,
+      "mid_acc": 73.0,
+      "mid_f1": 78.74,
+      "realized_far": 8.0,
+      "attribution_acc": 41.0,
+      "visual_track_auroc": 50.52,
+      "audio_track_auroc": 95.68,
+      "auroc_fr_vs_rr": 49.84,
+      "auroc_rf_vs_rr": 98.88,
+      "auroc_ff_vs_rr": 98.88,
+      "cross_track_bleed_v_on_rf": 92.0,
+      "cross_track_bleed_a_on_fr": 4.0,
+      "tfl": {
+        "v_map": 7.33,
+        "a_map": 63.41,
+        "av_map": 35.37,
+        "v_event_iou": 65.45,
+        "a_event_iou": 77.75
+      }
+    }
+  }
+}

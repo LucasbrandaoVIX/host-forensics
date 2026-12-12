@@ -184,3 +184,18 @@ Executed via [`scripts/prepare_diff_sbv_data.py`](../scripts/prepare_diff_sbv_da
 - **Track 3 AV `v2 (+ KP-Verify + Diff-SBV/Vocos-SBV)` vs `v1`:**
   - Official `LAV-DF HQ`: **`98.77% -> 99.21%` AUROC**, 4-way Attribution **`92.88% -> 94.62%`**, Visual Bleed **`3.5% -> 2.5%`**, `HQ↔Degraded` Cross-AUC **`97.36% -> 97.86%`** at **`W₁ = 0.99%`**!
   - Zero-Shot 2025 `LatentSync-1.6 + F5-TTS` Temporal Localization: **`AV-mAP 12.80% -> 43.45%` (`3.4×`!)**, **`A-mAP 25.35% -> 63.25%`**, **`V-mAP 0.26% -> 23.66%` (`91×`!)**, **`V-Event-IoU 24.15% -> 66.68%`**, **`A-Event-IoU 40.01% -> 65.73%`**, 2025 Real FAR `12.0% -> 8.0%`.
+
+---
+
+## 13. Experiment 12: Full-Budget High-Resolution Scaling (`HoST-MoE-XL`)
+
+Executed via [`scripts/prepare_xl_visual_384.py`](../scripts/prepare_xl_visual_384.py), [`scripts/prepare_xl_av_336.py`](../scripts/prepare_xl_av_336.py), [`scripts/train_host_xl.py`](../scripts/train_host_xl.py), and [`scripts/eval_host_xl.py`](../scripts/eval_host_xl.py) (raw JSON [`paper/figures/host_xl_results.json`](../paper/figures/host_xl_results.json), LaTeX table [`paper/tables/host_xl_table.tex`](../paper/tables/host_xl_table.tex)):
+
+- **`HoST-MoE-XL Track 3 AV` (`CLIP-L/14-336 + WavLM-Large + KP-Verify`, `8,000` clips across 4 `LAV-DF` shards + `Multi-VAE` + `Prosody-Disrupted Vocos-SBV`, native `336×336`, `16` frames):**
+  - **Official `LAV-DF HQ`:** **`99.98%` AUROC (`0.50%` EER, `99.12%` MID-Acc at `3.00%` FAR!!)** (`FR 99.93%`, `RF 100.0%`, `FF 100.0%`).
+  - **Official `LAV-DF Degraded`:** **`99.66%` AUROC (`1.08%` EER, `97.75%` MID-Acc)**, `HQ↔Degraded` Cross-AUC **`98.38%`** ($W_1 = 1.44\%$).
+  - **Zero-Shot 2025 `Stress-Test` (`ByteDance/LatentSync-1.6` + `SWivid/F5-TTS`):** Overall AUROC **`82.53%`** (`+6.24` pts over `v1`), `MID-F1` **`78.74%`** (`+20.6` pts), `RF` (`F5-TTS`) **`98.88%`** (`+11.8` pts over `v1`, `+26.4` pts over `v2`!), `FF` (`LS1.6+F5`) **`98.88%`**, `Audio Track` **`95.68%`**, `A-mAP` **`63.41%`**, `A-Event-IoU` **`77.75%`**, Realized FAR **`8.0%`**.
+  - **Honest Trade-Off:** Heightened `KP-Verify` prosody sensitivity caused visual-logit cross-track bleed on `RF` clips (lowering 4-way attribution to `73.25%` vs `94.62%` in decoupled `AV v2`), pointing cleanly to stop-gradient decoupling of `KP-Verify` from the visual attribution readout.
+- **`HoST-MoE-XL Visual` (`SigLIP-SO400M-384`, `489.1M`, native `384×384`, `10` frames, `Multi-VAE SD-1.5+SDXL`):**
+  - **Zero-Shot `DF40` Records:** **`HeyGen 100.00%`**, **`InSwapper 99.88%`**, **`UniFace 99.25%`**, **`BlendFace 98.31%`**, **`SimSwap 98.31%`**, **`FSGAN 97.81%`**, **`MobileSwap 97.69%`**, **`SadTalker 97.53%`**, **`DeepFaceLab 93.75%`**, YouTube OOD FAR **`0.0%`**.
+  - **Honest Lesson:** Per-source real/fake imbalance (`69%/31%` YouTube vs `34%/66%` FF++ studio) caused `SigLIP-384` to learn a YouTube-real prior (`59.04%` on `LatentSync-1.6`, `55.25%` on `THB-6`), whereas source-balanced `CLIP-L/14 v3` retained `90.08%` on `LatentSync-1.6` and `81.55%` on `THB-6`.
