@@ -1,0 +1,598 @@
+{
+  "v3_clip": {
+    "label": "HoST-MoE v3 CLIP-L/14 (Diff-SBV)",
+    "proto_20x_8f": {
+      "celebdf": {
+        "n_videos": 240,
+        "auroc": 92.49,
+        "eer": 15.83,
+        "real_far": 21.67
+      },
+      "dfd": {
+        "n_videos": 240,
+        "auroc": 91.01,
+        "eer": 15.83,
+        "real_far": 19.17
+      },
+      "faceshifter": {
+        "n_videos": 240,
+        "auroc": 89.82,
+        "eer": 19.17,
+        "real_far": 11.67
+      },
+      "df40_14": {
+        "mean_14gen_auroc": 79.46,
+        "mean_swap_8gen": 91.23,
+        "mean_reenact_6gen": 63.78,
+        "real_far": 11.67,
+        "per_generator": {
+          "InSwapper": 98.56,
+          "FaceDancer": 87.29,
+          "BlendFace": 91.95,
+          "SimSwap": 86.25,
+          "UniFace": 92.71,
+          "MobileSwap": 92.21,
+          "FSGAN": 98.25,
+          "DeepFaceLab": 82.59,
+          "HeyGen": 94.38,
+          "SadTalker": 96.53,
+          "HyperReenact": 41.68,
+          "MCNet": 40.84,
+          "TPSM": 51.95,
+          "OneShot": 57.28
+        }
+      },
+      "thb_6gen": {
+        "mean_6gen_auroc": 54.58,
+        "real_far": 11.67,
+        "per_generator": {
+          "LivePortrait": 42.39,
+          "Hallo": 58.34,
+          "Hallo2": 60.97,
+          "EmoPortrait": 70.0,
+          "AniPortraitVideo": 56.84,
+          "AniPortraitAudio": 38.9
+        }
+      },
+      "latentsync_2025": {
+        "real_far": 0.0,
+        "LatentSync_Full": 78.08,
+        "LatentSync_Loc": 56.8
+      }
+    },
+    "proto_20x_32f": {
+      "celebdf": {
+        "n_videos": 240,
+        "auroc": 91.68,
+        "eer": 17.5,
+        "real_far": 25.83
+      },
+      "dfd": {
+        "n_videos": 240,
+        "auroc": 90.98,
+        "eer": 17.5,
+        "real_far": 20.83
+      },
+      "faceshifter": {
+        "n_videos": 240,
+        "auroc": 91.74,
+        "eer": 16.67,
+        "real_far": 8.33
+      },
+      "df40_14": {
+        "mean_14gen_auroc": 80.59,
+        "mean_swap_8gen": 92.72,
+        "mean_reenact_6gen": 64.43,
+        "real_far": 8.33,
+        "per_generator": {
+          "InSwapper": 99.08,
+          "FaceDancer": 89.12,
+          "BlendFace": 93.31,
+          "SimSwap": 89.08,
+          "UniFace": 93.49,
+          "MobileSwap": 95.04,
+          "FSGAN": 98.94,
+          "DeepFaceLab": 83.66,
+          "HeyGen": 94.04,
+          "SadTalker": 96.96,
+          "HyperReenact": 46.48,
+          "MCNet": 36.59,
+          "TPSM": 55.35,
+          "OneShot": 57.15
+        }
+      },
+      "thb_6gen": {
+        "mean_6gen_auroc": 54.91,
+        "real_far": 8.33,
+        "per_generator": {
+          "LivePortrait": 41.52,
+          "Hallo": 61.79,
+          "Hallo2": 61.25,
+          "EmoPortrait": 69.57,
+          "AniPortraitVideo": 58.07,
+          "AniPortraitAudio": 37.25
+        }
+      },
+      "latentsync_2025": {
+        "real_far": 0.0,
+        "LatentSync_Full": 84.16,
+        "LatentSync_Loc": 59.68
+      }
+    },
+    "proto_13x_32f": {
+      "celebdf": {
+        "n_videos": 240,
+        "auroc": 88.78,
+        "eer": 20.0,
+        "real_far": 28.33
+      },
+      "dfd": {
+        "n_videos": 240,
+        "auroc": 89.92,
+        "eer": 20.0,
+        "real_far": 28.33
+      },
+      "faceshifter": {
+        "n_videos": 240,
+        "auroc": 77.69,
+        "eer": 29.17,
+        "real_far": 25.0
+      },
+      "df40_14": {
+        "mean_14gen_auroc": 70.99,
+        "mean_swap_8gen": 86.35,
+        "mean_reenact_6gen": 50.51,
+        "real_far": 25.0,
+        "per_generator": {
+          "InSwapper": 94.17,
+          "FaceDancer": 75.55,
+          "BlendFace": 83.29,
+          "SimSwap": 88.56,
+          "UniFace": 82.07,
+          "MobileSwap": 88.33,
+          "FSGAN": 96.47,
+          "DeepFaceLab": 82.34,
+          "HeyGen": 83.38,
+          "SadTalker": 80.59,
+          "HyperReenact": 31.15,
+          "MCNet": 29.36,
+          "TPSM": 47.46,
+          "OneShot": 31.11
+        }
+      },
+      "thb_6gen": {
+        "mean_6gen_auroc": 43.44,
+        "real_far": 25.0,
+        "per_generator": {
+          "LivePortrait": 31.18,
+          "Hallo": 49.11,
+          "Hallo2": 52.2,
+          "EmoPortrait": 56.69,
+          "AniPortraitVideo": 44.57,
+          "AniPortraitAudio": 26.91
+        }
+      },
+      "latentsync_2025": {
+        "real_far": 0.0,
+        "LatentSync_Full": 86.48,
+        "LatentSync_Loc": 59.28
+      }
+    },
+    "proto_dual_32f": {
+      "celebdf": {
+        "n_videos": 240,
+        "auroc": 91.0,
+        "eer": 17.5,
+        "real_far": 26.67
+      },
+      "dfd": {
+        "n_videos": 240,
+        "auroc": 92.02,
+        "eer": 15.0,
+        "real_far": 21.67
+      },
+      "faceshifter": {
+        "n_videos": 240,
+        "auroc": 87.28,
+        "eer": 21.67,
+        "real_far": 10.83
+      },
+      "df40_14": {
+        "mean_14gen_auroc": 76.74,
+        "mean_swap_8gen": 90.95,
+        "mean_reenact_6gen": 57.8,
+        "real_far": 10.83,
+        "per_generator": {
+          "InSwapper": 97.81,
+          "FaceDancer": 84.6,
+          "BlendFace": 89.56,
+          "SimSwap": 90.73,
+          "UniFace": 89.96,
+          "MobileSwap": 93.21,
+          "FSGAN": 98.56,
+          "DeepFaceLab": 83.18,
+          "HeyGen": 90.44,
+          "SadTalker": 92.98,
+          "HyperReenact": 38.08,
+          "MCNet": 30.6,
+          "TPSM": 50.99,
+          "OneShot": 43.68
+        }
+      },
+      "thb_6gen": {
+        "mean_6gen_auroc": 47.49,
+        "real_far": 10.83,
+        "per_generator": {
+          "LivePortrait": 34.18,
+          "Hallo": 54.26,
+          "Hallo2": 55.34,
+          "EmoPortrait": 62.6,
+          "AniPortraitVideo": 49.56,
+          "AniPortraitAudio": 29.02
+        }
+      },
+      "latentsync_2025": {
+        "real_far": 0.0,
+        "LatentSync_Full": 86.24,
+        "LatentSync_Loc": 59.84
+      }
+    },
+    "proto_dual_32f_max": {
+      "celebdf": {
+        "n_videos": 240,
+        "auroc": 90.51,
+        "eer": 17.5,
+        "real_far": null
+      },
+      "dfd": {
+        "n_videos": 240,
+        "auroc": 93.67,
+        "eer": 14.17,
+        "real_far": null
+      },
+      "faceshifter": {
+        "n_videos": 240,
+        "auroc": 86.38,
+        "eer": 24.17,
+        "real_far": null
+      },
+      "df40_14": {
+        "mean_14gen_auroc": 76.3,
+        "mean_swap_8gen": 91.06,
+        "mean_reenact_6gen": 56.61,
+        "real_far": null,
+        "per_generator": {
+          "InSwapper": 98.07,
+          "FaceDancer": 84.71,
+          "BlendFace": 90.17,
+          "SimSwap": 90.28,
+          "UniFace": 89.06,
+          "MobileSwap": 92.99,
+          "FSGAN": 99.14,
+          "DeepFaceLab": 84.06,
+          "HeyGen": 87.98,
+          "SadTalker": 90.57,
+          "HyperReenact": 38.61,
+          "MCNet": 29.95,
+          "TPSM": 50.35,
+          "OneShot": 42.2
+        }
+      },
+      "thb_6gen": {
+        "mean_6gen_auroc": 47.82,
+        "real_far": null,
+        "per_generator": {
+          "LivePortrait": 33.59,
+          "Hallo": 55.8,
+          "Hallo2": 54.61,
+          "EmoPortrait": 62.2,
+          "AniPortraitVideo": 51.09,
+          "AniPortraitAudio": 29.62
+        }
+      },
+      "latentsync_2025": {
+        "real_far": null,
+        "LatentSync_Full": 87.2,
+        "LatentSync_Loc": 64.0
+      }
+    }
+  },
+  "v2_dinov3": {
+    "label": "HoST-MoE v2 DINOv3-L/16 (Dual-Host)",
+    "proto_20x_8f": {
+      "celebdf": {
+        "n_videos": 240,
+        "auroc": 93.01,
+        "eer": 15.0,
+        "real_far": 10.0
+      },
+      "dfd": {
+        "n_videos": 240,
+        "auroc": 94.73,
+        "eer": 11.67,
+        "real_far": 8.33
+      },
+      "faceshifter": {
+        "n_videos": 240,
+        "auroc": 89.44,
+        "eer": 18.33,
+        "real_far": 2.5
+      },
+      "df40_14": {
+        "mean_14gen_auroc": 89.15,
+        "mean_swap_8gen": 96.26,
+        "mean_reenact_6gen": 79.68,
+        "real_far": 2.5,
+        "per_generator": {
+          "InSwapper": 99.43,
+          "FaceDancer": 95.04,
+          "BlendFace": 98.33,
+          "SimSwap": 98.4,
+          "UniFace": 98.61,
+          "MobileSwap": 97.33,
+          "FSGAN": 97.4,
+          "DeepFaceLab": 85.54,
+          "HeyGen": 82.4,
+          "SadTalker": 95.98,
+          "HyperReenact": 55.19,
+          "MCNet": 77.1,
+          "TPSM": 78.43,
+          "OneShot": 88.96
+        }
+      },
+      "thb_6gen": {
+        "mean_6gen_auroc": 50.56,
+        "real_far": 2.5,
+        "per_generator": {
+          "LivePortrait": 38.45,
+          "Hallo": 57.24,
+          "Hallo2": 53.32,
+          "EmoPortrait": 96.0,
+          "AniPortraitVideo": 46.59,
+          "AniPortraitAudio": 11.76
+        }
+      },
+      "latentsync_2025": {
+        "real_far": 28.0,
+        "LatentSync_Full": 75.36,
+        "LatentSync_Loc": 53.84
+      }
+    },
+    "proto_20x_32f": {
+      "celebdf": {
+        "n_videos": 240,
+        "auroc": 93.39,
+        "eer": 13.33,
+        "real_far": 12.5
+      },
+      "dfd": {
+        "n_videos": 240,
+        "auroc": 94.81,
+        "eer": 12.5,
+        "real_far": 11.67
+      },
+      "faceshifter": {
+        "n_videos": 240,
+        "auroc": 91.61,
+        "eer": 14.17,
+        "real_far": 3.33
+      },
+      "df40_14": {
+        "mean_14gen_auroc": 90.69,
+        "mean_swap_8gen": 96.77,
+        "mean_reenact_6gen": 82.6,
+        "real_far": 3.33,
+        "per_generator": {
+          "InSwapper": 99.5,
+          "FaceDancer": 96.06,
+          "BlendFace": 98.94,
+          "SimSwap": 98.9,
+          "UniFace": 98.96,
+          "MobileSwap": 98.65,
+          "FSGAN": 97.84,
+          "DeepFaceLab": 85.28,
+          "HeyGen": 81.06,
+          "SadTalker": 95.35,
+          "HyperReenact": 63.35,
+          "MCNet": 82.79,
+          "TPSM": 83.2,
+          "OneShot": 89.83
+        }
+      },
+      "thb_6gen": {
+        "mean_6gen_auroc": 52.99,
+        "real_far": 3.33,
+        "per_generator": {
+          "LivePortrait": 39.9,
+          "Hallo": 61.49,
+          "Hallo2": 58.23,
+          "EmoPortrait": 97.14,
+          "AniPortraitVideo": 48.21,
+          "AniPortraitAudio": 12.97
+        }
+      },
+      "latentsync_2025": {
+        "real_far": 28.0,
+        "LatentSync_Full": 77.6,
+        "LatentSync_Loc": 61.12
+      }
+    },
+    "proto_13x_32f": {
+      "celebdf": {
+        "n_videos": 240,
+        "auroc": 93.31,
+        "eer": 15.0,
+        "real_far": 13.33
+      },
+      "dfd": {
+        "n_videos": 240,
+        "auroc": 95.56,
+        "eer": 9.17,
+        "real_far": 10.0
+      },
+      "faceshifter": {
+        "n_videos": 240,
+        "auroc": 91.81,
+        "eer": 17.5,
+        "real_far": 2.5
+      },
+      "df40_14": {
+        "mean_14gen_auroc": 88.98,
+        "mean_swap_8gen": 97.29,
+        "mean_reenact_6gen": 77.89,
+        "real_far": 2.5,
+        "per_generator": {
+          "InSwapper": 98.75,
+          "FaceDancer": 97.56,
+          "BlendFace": 98.19,
+          "SimSwap": 99.27,
+          "UniFace": 99.48,
+          "MobileSwap": 98.21,
+          "FSGAN": 98.95,
+          "DeepFaceLab": 87.93,
+          "HeyGen": 81.84,
+          "SadTalker": 72.65,
+          "HyperReenact": 68.74,
+          "MCNet": 81.68,
+          "TPSM": 83.85,
+          "OneShot": 78.6
+        }
+      },
+      "thb_6gen": {
+        "mean_6gen_auroc": 57.99,
+        "real_far": 2.5,
+        "per_generator": {
+          "LivePortrait": 49.54,
+          "Hallo": 64.03,
+          "Hallo2": 64.17,
+          "EmoPortrait": 95.4,
+          "AniPortraitVideo": 53.8,
+          "AniPortraitAudio": 21.0
+        }
+      },
+      "latentsync_2025": {
+        "real_far": 28.0,
+        "LatentSync_Full": 77.12,
+        "LatentSync_Loc": 60.96
+      }
+    },
+    "proto_dual_32f": {
+      "celebdf": {
+        "n_videos": 240,
+        "auroc": 93.85,
+        "eer": 15.0,
+        "real_far": 14.17
+      },
+      "dfd": {
+        "n_videos": 240,
+        "auroc": 95.71,
+        "eer": 9.17,
+        "real_far": 10.0
+      },
+      "faceshifter": {
+        "n_videos": 240,
+        "auroc": 93.06,
+        "eer": 14.17,
+        "real_far": 2.5
+      },
+      "df40_14": {
+        "mean_14gen_auroc": 91.13,
+        "mean_swap_8gen": 97.37,
+        "mean_reenact_6gen": 82.82,
+        "real_far": 2.5,
+        "per_generator": {
+          "InSwapper": 99.5,
+          "FaceDancer": 97.33,
+          "BlendFace": 98.89,
+          "SimSwap": 99.29,
+          "UniFace": 99.6,
+          "MobileSwap": 98.56,
+          "FSGAN": 98.58,
+          "DeepFaceLab": 87.18,
+          "HeyGen": 83.78,
+          "SadTalker": 93.6,
+          "HyperReenact": 66.46,
+          "MCNet": 82.94,
+          "TPSM": 83.7,
+          "OneShot": 86.46
+        }
+      },
+      "thb_6gen": {
+        "mean_6gen_auroc": 55.23,
+        "real_far": 2.5,
+        "per_generator": {
+          "LivePortrait": 44.13,
+          "Hallo": 62.43,
+          "Hallo2": 62.63,
+          "EmoPortrait": 96.79,
+          "AniPortraitVideo": 49.85,
+          "AniPortraitAudio": 15.53
+        }
+      },
+      "latentsync_2025": {
+        "real_far": 28.0,
+        "LatentSync_Full": 77.44,
+        "LatentSync_Loc": 60.96
+      }
+    },
+    "proto_dual_32f_max": {
+      "celebdf": {
+        "n_videos": 240,
+        "auroc": 93.09,
+        "eer": 16.67,
+        "real_far": null
+      },
+      "dfd": {
+        "n_videos": 240,
+        "auroc": 95.56,
+        "eer": 10.83,
+        "real_far": null
+      },
+      "faceshifter": {
+        "n_videos": 240,
+        "auroc": 92.99,
+        "eer": 15.0,
+        "real_far": null
+      },
+      "df40_14": {
+        "mean_14gen_auroc": 90.4,
+        "mean_swap_8gen": 97.08,
+        "mean_reenact_6gen": 81.51,
+        "real_far": null,
+        "per_generator": {
+          "InSwapper": 99.29,
+          "FaceDancer": 97.44,
+          "BlendFace": 98.21,
+          "SimSwap": 98.88,
+          "UniFace": 99.46,
+          "MobileSwap": 98.1,
+          "FSGAN": 98.19,
+          "DeepFaceLab": 87.04,
+          "HeyGen": 80.51,
+          "SadTalker": 91.64,
+          "HyperReenact": 66.28,
+          "MCNet": 83.2,
+          "TPSM": 81.74,
+          "OneShot": 85.68
+        }
+      },
+      "thb_6gen": {
+        "mean_6gen_auroc": 54.9,
+        "real_far": null,
+        "per_generator": {
+          "LivePortrait": 43.24,
+          "Hallo": 61.68,
+          "Hallo2": 61.92,
+          "EmoPortrait": 95.24,
+          "AniPortraitVideo": 51.22,
+          "AniPortraitAudio": 16.08
+        }
+      },
+      "latentsync_2025": {
+        "real_far": null,
+        "LatentSync_Full": 77.6,
+        "LatentSync_Loc": 61.28
+      }
+    }
+  }
+}
