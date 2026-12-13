@@ -717,6 +717,7 @@ def main() -> None:
             "v4_zs_clip336",
             "v4_zs_dinov3_384",
             "v4_av_clip336_stopgrad",
+            "v4_zs_clip336_masked",
             "v4_av_dinov3_stopgrad",
             "v4_zs_ablation_no_v4aug",
             "v4_av_ablation_coupled",
@@ -773,6 +774,19 @@ def main() -> None:
                 results=results,
                 visual_kind="clip336",
             )
+        elif job == "v4_zs_clip336_masked":
+            raw_clip_masked = _run_visual_job(
+                slug="v4_zs_clip336_masked",
+                label="HoST-MoE v4 Zero-Shot CLIP-L/14-336 (Full Binary Masks + Dual-Crop + Kinematic-Diff-SBV + LSE)",
+                backbone_kind="clip336",
+                train_manifest=vis_bal,
+                epochs=12,
+                use_v4_aug=True,
+                device=device,
+                results=results,
+            )
+            if raw_dino_preds is not None:
+                _compute_val_fusion(raw_clip_masked, raw_dino_preds, results)
         elif job == "v4_av_dinov3_stopgrad":
             _run_av_job(
                 slug="v4_av_dinov3_stopgrad",

@@ -83,11 +83,13 @@ def test_kinematic_diff_sbv_and_uint8_dual_crop_dataset(tmp_path: Path) -> None:
     assert mask.shape == (8, 64, 64)
     assert len(ivs) == 1 and 0.0 <= ivs[0][0] < ivs[0][1] <= 2.0 + 1e-5
 
-    # Save uint8 video & mask tensor and verify dataset loading + tight crop
+    # Save uint8 video & {0,1} binary uint8 mask tensor (must NOT be divided by 255!)
     v_path = tmp_path / "vid_u8.pt"
     m_path = tmp_path / "mask_u8.pt"
     torch.save(torch.randint(0, 256, (8, 3, 64, 64), dtype=torch.uint8), v_path)
-    torch.save(torch.zeros((8, 64, 64), dtype=torch.uint8), m_path)
+    m_bin = torch.zeros((8, 64, 64), dtype=torch.uint8)
+    m_bin[:, 16:48, 16:48] = 1
+    torch.save(m_bin, m_path)
     man = tmp_path / "man.jsonl"
     man.write_text(
         json.dumps(
@@ -98,10 +100,10 @@ def test_kinematic_diff_sbv_and_uint8_dual_crop_dataset(tmp_path: Path) -> None:
                 "mask_tensor_pt": str(m_path),
                 "has_audio": False,
                 "duration_sec": 2.0,
-                "video_label": 0,
-                "visual_label": 0,
+                "video_label": 1,
+                "visual_label": 1,
                 "audio_label": 0,
-                "visual_intervals": [],
+                "visual_intervals": [[0.0, 2.0]],
                 "audio_intervals": [],
             }
         )
@@ -121,3 +123,4 @@ def test_kinematic_diff_sbv_and_uint8_dual_crop_dataset(tmp_path: Path) -> None:
     assert sample["video"].shape == (8, 3, 64, 64)
     assert sample["visual_label"] == 1.0
     assert sample["has_mask_gt"] is True
+    assert sample["gt_mask"].max().item() == 1.0, "{0,1} uint8 masks must stay at 1.0, not 1/255"

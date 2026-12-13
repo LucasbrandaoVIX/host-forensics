@@ -104,7 +104,10 @@ class UnifiedForensicManifestDataset(Dataset[dict[str, Any]]):
         has_mask = bool(rec.get("mask_tensor_pt"))
         if has_mask:
             raw_m = torch.load(rec["mask_tensor_pt"], map_location="cpu", weights_only=True)
-            gt_mask = raw_m.float().div_(255.0) if raw_m.dtype == torch.uint8 else raw_m.float()
+            if raw_m.dtype == torch.uint8 and bool((raw_m > 1).any().item()):
+                gt_mask = raw_m.float().div_(255.0)
+            else:
+                gt_mask = raw_m.float()
             if gt_mask.ndim == 4 and gt_mask.shape[1] == 1:
                 gt_mask = gt_mask.squeeze(1)
             if gt_mask.shape[0] != self.num_frames:
