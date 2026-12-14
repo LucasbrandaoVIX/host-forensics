@@ -1,0 +1,102 @@
+{
+  "paired_steps": 3000,
+  "local_steps": 5000,
+  "groups": 8,
+  "workers": 12,
+  "jobs": [
+    {
+      "name": "paired_17",
+      "args": [
+        "--mode",
+        "paired",
+        "--seed",
+        "17"
+      ]
+    },
+    {
+      "name": "free_17",
+      "args": [
+        "--mode",
+        "free",
+        "--seed",
+        "17"
+      ]
+    },
+    {
+      "name": "paired_43",
+      "args": [
+        "--mode",
+        "paired",
+        "--seed",
+        "43"
+      ]
+    },
+    {
+      "name": "free_43",
+      "args": [
+        "--mode",
+        "free",
+        "--seed",
+        "43"
+      ]
+    },
+    {
+      "name": "paired_101",
+      "args": [
+        "--mode",
+        "paired",
+        "--seed",
+        "101"
+      ]
+    },
+    {
+      "name": "free_101",
+      "args": [
+        "--mode",
+        "free",
+        "--seed",
+        "101"
+      ]
+    },
+    {
+      "name": "width128_17",
+      "args": [
+        "--width",
+        "128"
+      ]
+    },
+    {
+      "name": "context_only_17",
+      "args": [
+        "--no-mouth"
+      ]
+    },
+    {
+      "name": "no_rank_17",
+      "args": [
+        "--ranking",
+        "0"
+      ]
+    },
+    {
+      "name": "no_legacy_17",
+      "args": [
+        "--no-legacy"
+      ]
+    },
+    {
+      "name": "absolute_17",
+      "args": [
+        "--mode",
+        "absolute"
+      ]
+    },
+    {
+      "name": "constant_17",
+      "args": [
+        "--mode",
+        "constant"
+      ]
+    }
+  ]
+}

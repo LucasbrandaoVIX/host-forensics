@@ -1,0 +1,174 @@
+{
+  "mavos": {
+    "by_generator": {
+      "test": {
+        "echomimic": 2646,
+        "hififace": 9509,
+        "inswapper": 4408,
+        "liveportrait": 2678,
+        "memo": 2323,
+        "real": 31384,
+        "roop": 3666,
+        "sonic": 5159
+      },
+      "train": {
+        "echomimic": 1324,
+        "inswapper": 5154,
+        "liveportrait": 1213,
+        "memo": 2582,
+        "real": 11097
+      },
+      "validation": {
+        "echomimic": 225,
+        "inswapper": 868,
+        "liveportrait": 200,
+        "memo": 587,
+        "real": 2015
+      }
+    },
+    "candidate_audio": {
+      "test": {
+        "freevc": 1649,
+        "knnvc": 7339,
+        "openvoice": 1583,
+        "real": 41074
+      },
+      "train": {
+        "freevc": 800,
+        "real": 16664
+      },
+      "validation": {
+        "freevc": 300,
+        "real": 2783
+      }
+    },
+    "candidate_labels": {
+      "test": {
+        "FVFA": 2732,
+        "FVRA": 17529,
+        "RVFA": 7839,
+        "RVRA": 23545
+      },
+      "train": {
+        "FVRA": 6367,
+        "RVFA": 800,
+        "RVRA": 10297
+      },
+      "validation": {
+        "FVRA": 1068,
+        "RVFA": 300,
+        "RVRA": 1715
+      }
+    },
+    "candidate_rows": 72192,
+    "clean_prefix_matches": 35421,
+    "clean_rows_with_shared_prefix": {
+      "test": 5087,
+      "train": 9955,
+      "validation": 1683
+    },
+    "rows": 87038,
+    "shared_clean_prefixes": {
+      "test_train": 752,
+      "test_validation": 527,
+      "train_validation": 556
+    },
+    "test_cells": {
+      "open_model=False,open_language=False": {
+        "fake": 4129,
+        "real": 5185
+      },
+      "open_model=False,open_language=True": {
+        "fake": 3457,
+        "real": 7998
+      },
+      "open_model=True,open_language=False": {
+        "fake": 17925,
+        "real": 10362
+      },
+      "open_model=True,open_language=True": {
+        "fake": 2589
+      }
+    }
+  },
+  "mozaic": {
+    "by_generator": {
+      "test": {
+        "animate": 1917,
+        "facefusion": 6069,
+        "real": 6723,
+        "s2v": 5526
+      },
+      "train": {
+        "animate": 9270,
+        "facefusion": 29274,
+        "real": 31623,
+        "s2v": 26790
+      },
+      "val": {
+        "animate": 2034,
+        "facefusion": 6222,
+        "real": 6696,
+        "s2v": 5601
+      }
+    },
+    "candidate_rows": 86607,
+    "four_view_examples": {
+      "test": 8092,
+      "train": 39032,
+      "val": 8296
+    },
+    "paired_controls": {
+      "test": 4046,
+      "train": 19516,
+      "val": 4148
+    },
+    "rows": 137745,
+    "shared_file_hashes": {
+      "test_train": 0,
+      "test_val": 0,
+      "train_val": 0
+    },
+    "shared_person_ids": {
+      "test_train": 0,
+      "test_val": 0,
+      "train_val": 0
+    },
+    "shared_source_clips": {
+      "test_train": 0,
+      "test_val": 0,
+      "train_val": 0
+    },
+    "six_view_pairs": {
+      "test": 2023,
+      "train": 9758,
+      "val": 2074
+    }
+  },
+  "rtfs": {
+    "components": 1,
+    "edits": 9772,
+    "largest_component_video_ids": 1468,
+    "real": 1636,
+    "unique_donor_files": 1978,
+    "unique_paired_hosts": 1636,
+    "unique_video_ids": 1468,
+    "variants": {
+      "inswapper": {
+        "faceenchancer": 1980,
+        "none": 2895
+      },
+      "uniface": {
+        "faceenchancer": 1959,
+        "none": 2938
+      }
+    }
+  },
+  "sha256": {
+    "MAVOS-DD/data-00000-of-00001.arrow": "95913664e646e13c7a1e978099e7fdbff1aa5012716d500642e6dae2df1bb09f",
+    "Mozaic/metadata_table.parquet": "8137d30fe87fee44ae06c934b8a09f696e1377a34b21a65cb830b1f1e2985f6a",
+    "rtfs-10k/inswapper.csv": "ca242086edf15675a86d3732953935db94043178da58ae2fd195a419f3c4caa9",
+    "rtfs-10k/uniface.csv": "d793b65edc524b5309005ae0b50a67e73fcc16f0476ea5fc7196cc6428af511a",
+    "rtfs-10k/videos.csv": "f357c328896b92f595f0916b690d3c62b8a64dd686e480a460a1cd847c165a6c"
+  }
+}
