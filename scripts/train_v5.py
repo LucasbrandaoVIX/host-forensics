@@ -1,4 +1,4 @@
-"""HoST v5.1 parallelized single-GPU flagship training. No test set access. Reproducible step resume."""
+"""HoST v5.2 parallelized single-GPU flagship training with GPU Diff/Vocos-SBV, top-4 LoRA, and unified calibration."""
 import argparse
 from collections import defaultdict
 from dataclasses import asdict
@@ -19,7 +19,17 @@ from torch.nn import functional as F
 from torch.utils.data import DataLoader, Dataset
 
 from host_forensics.data import v5 as data
-from host_forensics.models.v5 import ENCODERS, HoSTV5, lowlevel, masks, median_context, objective
+from host_forensics.models.v5 import (
+    ENCODERS,
+    HoSTV5,
+    conformal_quantile,
+    decide_tracks,
+    fit_calibration,
+    lowlevel,
+    masks,
+    median_context,
+    objective,
+)
 
 
 def publish(path, payload):
@@ -111,8 +121,7 @@ def _auroc(y_true, y_score):
     order = np.argsort(y_score)
     ranks = np.empty_like(order, dtype=np.float64)
     ranks[order] = np.arange(1, len(y_score) + 1)
-    # Handle ties with average rank
-    vals, inv, counts = np.unique(y_score, return_inverse=True, return_counts=True)
+    _, inv, counts = np.unique(y_score, return_inverse=True, return_counts=True)
     if (counts > 1).any():
         for vi in np.flatnonzero(counts > 1):
             m = inv == vi
@@ -123,7 +132,7 @@ def _auroc(y_true, y_score):
 
 @torch.no_grad()
 def estimate_scales(model, train, workers):
-    """Calibrate reliability target scale/tau from real benign degradations on training originals."""
+    """Calibrate reliability target scale/tau from benign degradations on training originals."""
     chosen = random.Random(17).sample(train["mozaic"], min(128, len(train["mozaic"])))
     todo = [(i, g.views[0], 0.0) for i, g in enumerate(chosen)]
     loader = DataLoader(
@@ -142,7 +151,6 @@ def estimate_scales(model, train, workers):
         idx = torch.linspace(0, batch["valid"].shape[1] - 1, rgb.shape[1], device="cuda").round().long()
         _, ref = masks(batch["track"], model.grid, batch["visible"][:, idx])
         clean = median_context(lowlevel(rgb), ref)
-        # Benign resize + slight gamma/brightness shift
         x = F.interpolate(rgb.flatten(0, 1), size=192, mode="area")
         x = F.interpolate(x, size=256, mode="bilinear", align_corners=False).view_as(rgb)
         benign = median_context(lowlevel((x * 0.96).clamp(0, 1)), ref)
@@ -166,8 +174,6 @@ def eval_items(sets, calibration):
             unique.setdefault(group.source, group)
         limit = len(unique) if calibration else 64
         for g in list(unique.values())[:limit]:
-            # In dev: score native RR, FR, vocoded RR (control!), and RF for MOZAIC; [0, 1] for others.
-            # In cal: score one independent genuine recording per unique source.
             if calibration:
                 slots = [(0, "native")]
             elif method == "mozaic":
@@ -184,7 +190,7 @@ def eval_items(sets, calibration):
 
 
 def predecode_eval(items, workers):
-    """Decode all dev/cal windows once in parallel across CPU workers to eliminate repeated I/O."""
+    """Decode all dev/cal windows once in parallel across CPU workers."""
     todo = [(i, v, t) for i, (_, _, v) in enumerate(items) for t in data.windows(v)]
     loader = DataLoader(
         EvalWindowDataset(todo),
@@ -195,14 +201,11 @@ def predecode_eval(items, workers):
         worker_init_fn=_worker_init if workers > 0 else None,
         pin_memory=False,
     )
-    cached_batches = []
-    for indices, batch in loader:
-        cached_batches.append((indices, batch))
-    return cached_batches
+    return list(loader)
 
 
 @torch.no_grad()
-def predict_cached(model, cached_batches, n_items, micro_eval=16):
+def predict_cached(model, cached_batches, n_items, micro_eval=16, use_fp32=False):
     model.eval()
     result = np.full((n_items, 2), -1e4, dtype=np.float64)
     has_valid = np.zeros((n_items, 2), dtype=bool)
@@ -211,7 +214,7 @@ def predict_cached(model, cached_batches, n_items, micro_eval=16):
         for lo in range(0, n, micro_eval):
             hi = min(lo + micro_eval, n)
             x = to_gpu({k: v[lo:hi] for k, v in full_batch.items()})
-            with torch.autocast("cuda", dtype=torch.bfloat16):
+            with torch.autocast("cuda", enabled=not use_fp32, dtype=torch.bfloat16):
                 out = model(x)
             sc = out["score"].float().cpu().numpy()
             hv = out["has_valid"].cpu().numpy()
@@ -229,36 +232,16 @@ def predict_cached(model, cached_batches, n_items, micro_eval=16):
     return result, has_valid
 
 
-def cutoff(values):
-    ordered = np.sort(values)
-    k = math.ceil((len(ordered) + 1) * 0.95)
-    if k > len(ordered):
-        raise ValueError(f"Not enough independent genuine sources to calibrate (n={len(ordered)})")
-    return float(ordered[k - 1])
-
-
 def selection(items, scores, has_valid):
     vis_y = np.array([v.visual for _, _, v in items])
     aud_y = np.array([v.audio for _, _, v in items])
-    methods = [m for m, _, _ in items]
     tags = [t for _, t, _ in items]
 
-    # Visual genuine includes TalkLip reals (visual==0, audio==-1) and excludes audio-only fakes.
-    vis_clean = (vis_y == 0) & (aud_y != 1) & has_valid[:, 0] & np.array([t != "vocoded" for t in tags])
-    # Audio genuine includes native RR + vocoded RR controls with valid audio.
-    aud_clean = (aud_y == 0) & (vis_y != 1) & has_valid[:, 1]
-    av_clean = (vis_y == 0) & (aud_y == 0) & has_valid[:, 0] & has_valid[:, 1]
-
-    center = np.array([scores[vis_clean, 0].mean(), scores[aud_clean, 1].mean()], dtype=np.float64)
-    spread = np.array([
-        max(float(scores[vis_clean, 0].std()), 0.001),
-        max(float(scores[aud_clean, 1].std()), 0.001),
-    ], dtype=np.float64)
-    z = (scores - center) / spread
-
-    vis_thresh = cutoff(z[vis_clean, 0])
-    aud_thresh = cutoff(z[aud_clean, 1])
-    av_thresh = cutoff(z[av_clean].max(1))
+    # Exclude vocoded duplicates from marginal visual calibration; keep them for audio calibration.
+    vis_cal_labels = np.where((vis_y == 0) & (aud_y != 1) & np.array([t != "vocoded" for t in tags]), 0, -1)
+    aud_cal_labels = np.where((aud_y == 0) & (vis_y != 1), 0, -1)
+    dev_cal = fit_calibration(scores, has_valid, vis_cal_labels, aud_cal_labels, target_far=0.05)
+    dec = decide_tracks(scores, has_valid, dev_cal)
 
     vis_hits = defaultdict(list)
     vis_far = defaultdict(list)
@@ -270,31 +253,34 @@ def selection(items, scores, has_valid):
     aud_eval_y, aud_eval_s = [], []
 
     for i, (m, tag, view) in enumerate(items):
-        p = z[i]
+        z_i = dec["z"][i]
         hv = has_valid[i]
+        # Evaluate marginal visual recall at visual 5% FAR and cross-track bleed under unified AV rule.
+        vis_m_flag = bool(hv[0] and (z_i[0] > dev_cal["visual"]))
+        aud_m_flag = bool(hv[1] and (z_i[1] > dev_cal["audio"]))
         if hv[0]:
             if view.visual == 1 and view.audio != 1:
-                vis_hits[m].append(bool(p[0] > vis_thresh))
+                vis_hits[m].append(vis_m_flag)
                 vis_eval_y.append(1)
-                vis_eval_s.append(p[0])
+                vis_eval_s.append(z_i[0])
             elif view.visual == 0 and view.audio != 1 and tag != "vocoded":
-                vis_far[m].append(bool(p[0] > vis_thresh))
+                vis_far[m].append(vis_m_flag)
                 vis_eval_y.append(0)
-                vis_eval_s.append(p[0])
+                vis_eval_s.append(z_i[0])
             elif view.visual == 0 and view.audio == 1:
-                v_bleed.append(bool(p[0] > av_thresh))
+                v_bleed.append(bool(dec["visual_flag"][i]))
         if hv[1]:
             if view.audio == 1:
-                aud_hits[m].append(bool(p[1] > aud_thresh))
+                aud_hits[m].append(aud_m_flag)
                 aud_eval_y.append(1)
-                aud_eval_s.append(p[1])
+                aud_eval_s.append(z_i[1])
             elif view.audio == 0 and view.visual == 0:
                 if tag == "vocoded":
-                    vocoded_far.append(bool(p[1] > aud_thresh))
+                    vocoded_far.append(aud_m_flag)
                 aud_eval_y.append(0)
-                aud_eval_s.append(p[1])
+                aud_eval_s.append(z_i[1])
             elif view.audio == 0 and view.visual == 1:
-                a_bleed.append(bool(p[1] > av_thresh))
+                a_bleed.append(bool(dec["audio_flag"][i]))
 
     vis_recalls = {m: float(np.mean(v)) for m, v in sorted(vis_hits.items())}
     vis_fars = {m: float(np.mean(v)) for m, v in sorted(vis_far.items())}
@@ -304,7 +290,9 @@ def selection(items, scores, has_valid):
 
     macro_vis = float(np.mean(list(vis_recalls.values())))
     macro_aud = float(np.mean(list(aud_recalls.values())))
-    composite = 0.75 * macro_vis + 0.25 * macro_aud
+    # Reward both high recall and low worst-domain genuine FAR drift across methods.
+    max_domain_far = max(vis_fars.values()) if vis_fars else 0.0
+    composite = 0.75 * macro_vis + 0.25 * macro_aud - 0.15 * max(0.0, max_domain_far - 0.10)
 
     return dict(
         composite=composite,
@@ -318,11 +306,7 @@ def selection(items, scores, has_valid):
         a_bleed=float(np.mean(a_bleed)) if a_bleed else 0.0,
         vis_auroc=_auroc(vis_eval_y, vis_eval_s),
         aud_auroc=_auroc(aud_eval_y, aud_eval_s),
-        center=center.tolist(),
-        spread=spread.tolist(),
-        vis_thresh=vis_thresh,
-        aud_thresh=aud_thresh,
-        av_thresh=av_thresh,
+        dev_calibration=dev_cal,
     )
 
 
@@ -365,11 +349,16 @@ def train(args):
     manifest = json.dumps(info, sort_keys=True).encode()
     fingerprint = hashlib.sha256(manifest).hexdigest()
     code = hashlib.sha256()
-    for file in (Path(__file__), Path(data.__file__), Path("src/host_forensics/models/v5.py")):
+    code_files = [Path(__file__), Path(data.__file__), Path("src/host_forensics/models/v5.py")]
+    sbv_file = Path("src/host_forensics/models/sbv_v5.py")
+    if sbv_file.exists():
+        code_files.append(sbv_file)
+    for file in code_files:
         code.update(file.read_bytes())
+
     config = dict(
         vars(args),
-        version="5.1",
+        version="5.2",
         manifest_sha256=fingerprint,
         code_sha256=code.hexdigest(),
         torch=str(torch.__version__),
@@ -384,31 +373,53 @@ def train(args):
     publish(out / "manifest.json", info)
     del manifest, info
 
-    model = HoSTV5(args.width, args.mode, not args.no_mouth, vision_chunk=args.vision_chunk).cuda().train()
+    model = HoSTV5(
+        width=args.width,
+        mode=args.mode,
+        fast=not args.no_mouth,
+        vision_chunk=args.vision_chunk,
+        lora_rank=args.lora_rank,
+        dual_host=args.dual_host,
+    ).cuda().train()
     model.mouth.stem.to(memory_format=torch.channels_last)
-    params = [p for p in model.parameters() if p.requires_grad]
-    print("v5.1 trainable", sum(p.numel() for p in params),
-          "dev/cal items", len(dev), len(cal),
-          "groups/step", args.groups, "workers", args.workers, flush=True)
 
-    optim = torch.optim.AdamW(params, lr=args.lr, weight_decay=0.01, fused=True)
+    sbv_engine = None
+    if args.sbv_prob > 0 or args.launder_prob > 0:
+        from host_forensics.models.sbv_v5 import OnTheFlySBV
+        sbv_engine = OnTheFlySBV(device="cuda", sbv_prob=args.sbv_prob, launder_prob=args.launder_prob)
+        print(f"GPU OnTheFlySBV active (sbv_prob={args.sbv_prob}, launder_prob={args.launder_prob})", flush=True)
+
+    lora_params, head_params = [], []
+    for name, p in model.named_parameters():
+        if not p.requires_grad:
+            continue
+        if ".lora_" in name:
+            lora_params.append(p)
+        else:
+            head_params.append(p)
+    params = head_params + lora_params
+    print(
+        f"v5.2 trainable={sum(p.numel() for p in params)} "
+        f"(head={sum(p.numel() for p in head_params)}, lora={sum(p.numel() for p in lora_params)}) "
+        f"dual_host={args.dual_host} dev/cal={len(dev)}/{len(cal)} "
+        f"groups={args.groups} workers={args.workers}",
+        flush=True,
+    )
+
+    param_groups = [{"params": head_params, "lr": args.lr, "base_lr": args.lr}]
+    if lora_params:
+        param_groups.append({"params": lora_params, "lr": args.lora_lr, "base_lr": args.lora_lr})
+    optim = torch.optim.AdamW(param_groups, weight_decay=0.01, fused=True)
+
     total = args.paired_steps + args.local_steps
     warm = round(total * 0.05)
-    step, micro = 0, args.groups * 2
+    step, micro = 0, (min(args.groups * 2, 16) if args.lora_rank > 0 else args.groups * 2)
     best = (-1.0, -2.0)
-
-    def state():
-        return {k: v for k, v in model.state_dict().items() if not k.startswith("frozen.")}
-
-    def restore(weights):
-        missing, extra = model.load_state_dict(weights, strict=False)
-        if extra or any(not k.startswith("frozen.") for k in missing):
-            raise ValueError("Incompatible trainable checkpoint")
 
     latest = out / "last.pt"
     if latest.exists():
         saved = torch.load(latest, map_location="cpu", weights_only=True)
-        restore(saved["model"])
+        model.load_trainable_state_dict(saved["model"])
         optim.load_state_dict(saved["optim"])
         step, micro, best = saved["step"], saved["micro"], saved["best"]
         torch.set_rng_state(saved["cpu"])
@@ -419,112 +430,103 @@ def train(args):
         estimate_scales(model, raw["train"], args.workers)
         print("reference scales calibrated tau=", float(model.ref.tau), flush=True)
 
-    t_pre = time.monotonic()
-    dev_cached = predecode_eval(dev, args.workers)
-    print(f"predecoded {len(dev)} dev items ({len(dev_cached)} batches) in {time.monotonic() - t_pre:.1f}s",
-          flush=True)
+    dev_cached = None
+    if step < total:
+        t_pre = time.monotonic()
+        dev_cached = predecode_eval(dev, args.workers)
+        print(f"predecoded {len(dev)} dev items ({len(dev_cached)} batches) in {time.monotonic() - t_pre:.1f}s",
+              flush=True)
 
-    dataset = StepPairDataset(
-        groups=groups,
-        start_step=step,
-        total_steps=total,
-        paired_steps=args.paired_steps,
-        n_groups=args.groups,
-        seed=args.seed,
-        no_legacy=args.no_legacy,
-    )
-    loader = DataLoader(
-        dataset,
-        batch_size=args.groups,
-        shuffle=False,
-        num_workers=args.workers,
-        collate_fn=combine_pairs_np,
-        pin_memory=False,
-        prefetch_factor=2 if args.workers > 0 else None,
-        multiprocessing_context="spawn" if args.workers > 0 else None,
-        worker_init_fn=_worker_init if args.workers > 0 else None,
-        persistent_workers=False,
-    )
+        dataset = StepPairDataset(
+            groups=groups,
+            start_step=step,
+            total_steps=total,
+            paired_steps=args.paired_steps,
+            n_groups=args.groups,
+            seed=args.seed,
+            no_legacy=args.no_legacy,
+        )
+        loader = DataLoader(
+            dataset,
+            batch_size=args.groups,
+            shuffle=False,
+            num_workers=args.workers,
+            collate_fn=combine_pairs_np,
+            pin_memory=False,
+            prefetch_factor=2 if args.workers > 0 else None,
+            multiprocessing_context="spawn" if args.workers > 0 else None,
+            worker_init_fn=_worker_init if args.workers > 0 else None,
+            persistent_workers=False,
+        )
 
-    records = []
-    tick = time.monotonic()
-    for raw_batch in loader:
-        batch = to_gpu(raw_batch)
-        del raw_batch
-        step += 1
-        rate = (step / warm if step <= warm else
-                0.5 + 0.5 * math.cos(math.pi * (step - warm) / max(1, total - warm)))
-        optim.param_groups[0]["lr"] = args.lr * rate
-        while True:
-            try:
-                metrics = learn_step(model, batch, optim, params, micro, args)
-                break
-            except torch.cuda.OutOfMemoryError:
-                if micro <= 2:
-                    raise
-                optim.zero_grad(set_to_none=True)
-                micro = max(2, (micro // 4) * 2)
-                print("GPU microbatch reduced to", micro, "at", step, flush=True)
-            torch.cuda.empty_cache()
-        records.append(metrics)
-        del batch
+        records = []
+        tick = time.monotonic()
+        for raw_batch in loader:
+            batch = to_gpu(raw_batch)
+            del raw_batch
+            step += 1
+            if sbv_engine is not None:
+                batch = sbv_engine.apply_batch(batch, step_seed=args.seed * 10**7 + step)
+            rate = (step / warm if step <= warm else
+                    0.5 + 0.5 * math.cos(math.pi * (step - warm) / max(1, total - warm)))
+            for pg in optim.param_groups:
+                pg["lr"] = pg["base_lr"] * rate
+            while True:
+                try:
+                    metrics = learn_step(model, batch, optim, params, micro, args)
+                    break
+                except torch.cuda.OutOfMemoryError:
+                    if micro <= 2:
+                        raise
+                    optim.zero_grad(set_to_none=True)
+                    micro = max(2, (micro // 4) * 2)
+                    print("GPU microbatch reduced to", micro, "at", step, flush=True)
+                torch.cuda.empty_cache()
+            records.append(metrics)
+            del batch
 
-        if step % 25 == 0 or step == 1:
-            secs = max(1e-3, time.monotonic() - tick)
-            vals = [round(x, 4) for x in torch.stack(records).mean(0).tolist()]
-            print(f"step {step}/{total} p{1 + int(step > args.paired_steps)} "
-                  f"lr={optim.param_groups[0]['lr']:.2e} "
-                  f"[loss,trk,evt,diou,rnk,ref,pol,grad]={vals} "
-                  f"clips/s={len(records) * 2 * args.groups / secs:.2f} "
-                  f"peak_GiB={torch.cuda.max_memory_allocated() / 2**30:.2f}", flush=True)
-            records.clear()
-            tick = time.monotonic()
+            if step % 25 == 0 or step == 1:
+                secs = max(1e-3, time.monotonic() - tick)
+                vals = [round(x, 4) for x in torch.stack(records).mean(0).tolist()]
+                print(f"step {step}/{total} p{1 + int(step > args.paired_steps)} "
+                      f"lr={optim.param_groups[0]['lr']:.2e} "
+                      f"[loss,trk,evt,diou,rnk,ref,pol,grad]={vals} "
+                      f"clips/s={len(records) * 2 * args.groups / secs:.2f} "
+                      f"peak_GiB={torch.cuda.max_memory_allocated() / 2**30:.2f}", flush=True)
+                records.clear()
+                tick = time.monotonic()
 
-        if step % 500 == 0 or step == total:
-            scores, hv = predict_cached(model, dev_cached, len(dev), micro_eval=min(micro, 16))
-            report = selection(dev, scores, hv)
-            print("development", step, json.dumps(report), flush=True)
-            publish(out / f"dev-{step}.json", report)
-            key = (report["composite"], -report["v_bleed"])
-            if step == args.paired_steps:
-                publish(out / "paired.pt", dict(model=state(), step=step, dev=report))
-            if (step > args.paired_steps or not args.local_steps) and key > best:
-                best = key
-                publish(out / "best.pt", dict(model=state(), step=step, dev=report))
-            tick = time.monotonic()
+            if step % 500 == 0 or step == total:
+                scores, hv = predict_cached(model, dev_cached, len(dev), micro_eval=min(micro, 16), use_fp32=False)
+                report = selection(dev, scores, hv)
+                print("development", step, json.dumps(report), flush=True)
+                publish(out / f"dev-{step}.json", report)
+                key = (report["composite"], -report["v_bleed"])
+                if step == args.paired_steps:
+                    publish(out / "paired.pt", dict(model=model.trainable_state_dict(), step=step, dev=report))
+                if (step > args.paired_steps or not args.local_steps) and key > best:
+                    best = key
+                    publish(out / "best.pt", dict(model=model.trainable_state_dict(), step=step, dev=report))
+                tick = time.monotonic()
 
-        if step % 250 == 0 or step in (total, args.paired_steps):
-            publish(latest, dict(model=state(), optim=optim.state_dict(), step=step,
-                                 micro=micro, best=best, cpu=torch.get_rng_state(),
-                                 cuda=torch.cuda.get_rng_state()))
+            if step % 250 == 0 or step in (total, args.paired_steps):
+                publish(latest, dict(model=model.trainable_state_dict(), optim=optim.state_dict(),
+                                     step=step, micro=micro, best=best,
+                                     cpu=torch.get_rng_state(), cuda=torch.cuda.get_rng_state()))
+        del dev_cached
 
-    del dev_cached
+    # Deterministic FP32 unified verified-only calibration on cal split
     selected = torch.load(out / "best.pt", map_location="cpu", weights_only=True)
-    restore(selected["model"])
-    report = selected["dev"]
-    center, spread = np.array(report["center"]), np.array(report["spread"])
+    model.load_trainable_state_dict(selected["model"])
     cal_cached = predecode_eval(cal, args.workers)
-    preds, cal_hv = predict_cached(model, cal_cached, len(cal), micro_eval=min(micro, 16))
-    z = (preds - center) / spread
+    preds, cal_hv = predict_cached(model, cal_cached, len(cal), micro_eval=8, use_fp32=True)
+    vis_labels = np.array([v.visual for _, _, v in cal])
+    aud_labels = np.array([v.audio for _, _, v in cal])
+    calibration = fit_calibration(preds, cal_hv, vis_labels, aud_labels, target_far=0.05)
 
-    # Explicit boolean validity masks (never magic score cutoffs!).
-    vis_ok = cal_hv[:, 0]
-    aud_ok = cal_hv[:, 1]
-    av_ok = vis_ok & aud_ok
-    calibration = dict(
-        center=center.tolist(),
-        spread=spread.tolist(),
-        av=cutoff(z[av_ok].max(1)),
-        visual=cutoff(z[vis_ok, 0]),
-        audio=cutoff(z[aud_ok, 1]),
-        n_av=int(av_ok.sum()),
-        n_visual=int(vis_ok.sum()),
-        n_audio=int(aud_ok.sum()),
-        target_far=0.05,
-    )
     publish(out / "calibrated.pt", dict(**selected, calibration=calibration, config=config))
     publish(out / "complete.json", dict(steps=step, selected=selected["step"],
-                                        dev=report, calibration=calibration))
+                                        dev=selected["dev"], calibration=calibration))
     print("completed", out, calibration, flush=True)
 
 
@@ -538,12 +540,17 @@ if __name__ == "__main__":
     p.add_argument("--width", type=int, choices=[128, 256], default=256)
     p.add_argument("--no-mouth", action="store_true")
     p.add_argument("--no-legacy", action="store_true")
+    p.add_argument("--lora-rank", type=int, default=8)
+    p.add_argument("--lora-lr", type=float, default=2e-5)
+    p.add_argument("--dual-host", action="store_true")
+    p.add_argument("--sbv-prob", type=float, default=0.30)
+    p.add_argument("--launder-prob", type=float, default=0.15)
     p.add_argument("--ranking", type=float, default=0.25)
-    p.add_argument("--pol-weight", type=float, default=0.15)
-    p.add_argument("--lr", type=float, default=3e-4)
+    p.add_argument("--pol-weight", type=float, default=0.35)
+    p.add_argument("--lr", type=float, default=2.5e-4)
     p.add_argument("--groups", type=int, default=16)
     p.add_argument("--workers", type=int, default=16)
-    p.add_argument("--vision-chunk", type=int, default=256)
+    p.add_argument("--vision-chunk", type=int, default=128)
     p.add_argument("--paired-steps", type=int, default=3000)
     p.add_argument("--local-steps", type=int, default=7000)
     train(p.parse_args())

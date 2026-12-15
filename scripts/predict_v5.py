@@ -1,4 +1,4 @@
-"""Run a calibrated HoST v5.1 checkpoint on one recording, with evidence times."""
+"""Run a calibrated HoST v5.1 / v5.2 checkpoint on one recording using the unified decision rule."""
 import argparse
 import json
 
@@ -6,7 +6,7 @@ import numpy as np
 import torch
 
 from host_forensics.data.v5 import View, duration, sample, windows
-from host_forensics.models.v5 import HoSTV5
+from host_forensics.models.v5 import HoSTV5, decide_tracks
 
 
 def summarize(proposals, limit=5):
@@ -27,14 +27,18 @@ def summarize(proposals, limit=5):
 def infer(checkpoint, video, device):
     saved = torch.load(checkpoint, map_location="cpu", weights_only=True)
     cfg, cal = saved["config"], saved["calibration"]
-    model = HoSTV5(cfg["width"], cfg["mode"], not cfg["no_mouth"])
-    missing, extra = model.load_state_dict(saved["model"], strict=False)
-    if extra or any(not k.startswith("frozen.") for k in missing):
-        raise ValueError("Checkpoint structure mismatch")
+    model = HoSTV5(
+        width=cfg["width"],
+        mode=cfg["mode"],
+        fast=not cfg["no_mouth"],
+        lora_rank=cfg.get("lora_rank", 0),
+        dual_host=cfg.get("dual_host", False),
+    )
+    model.load_trainable_state_dict(saved["model"])
     model.to(device).eval()
     torch.backends.mha.set_fastpath_enabled(False)
     view = View(video, -1, -1)
-    scores = np.full(2, -np.inf)
+    scores = np.full(2, -1e4, dtype=np.float64)
     has_track = np.zeros(2, dtype=bool)
     evidence = [[], []]
     covered = valid = 0
@@ -44,17 +48,20 @@ def infer(checkpoint, video, device):
         covered += int(item["visible"].sum())
         valid += int(item["valid"].sum())
         batch = {k: torch.from_numpy(v).unsqueeze(0).to(device) for k, v in item.items()}
-        with torch.autocast(device.type, enabled=device.type == "cuda", dtype=torch.bfloat16):
-            out = model(batch)
+        # FP32 inference matches deterministic FP32 calibration exactly.
+        out = model(batch)
         for k in range(2):
             if not bool(out["has_valid"][0, k].item()):
                 continue
-            has_track[k] = True
+            score = out["score"][0, k].float().item()
+            if not has_track[k]:
+                scores[k] = score
+                has_track[k] = True
+            else:
+                scores[k] = max(scores[k], score)
             mask = out["valid"][0, k].cpu().numpy()
-            score = out["score"][0, k].item()
-            scores[k] = max(scores[k], score)
-            logits = out["logits"][0, k].cpu().numpy()
-            offsets = out["bounds"][0, k].cpu().numpy()
+            logits = out["logits"][0, k].float().cpu().numpy()
+            offsets = out["bounds"][0, k].float().cpu().numpy()
             for i in np.argsort(-logits)[:12]:
                 t = start + (int(i) + 0.5) / 20.0
                 if not mask[i] or t >= length:
@@ -66,20 +73,29 @@ def infer(checkpoint, video, device):
                     evidence[k].append((float(logits[i]), a, b, t))
     if not has_track[0]:
         raise ValueError("No valid video frames")
-    z = (scores - np.asarray(cal["center"])) / np.asarray(cal["spread"])
-    threshold = cal["av" if has_track[1] else "visual"]
+
+    dec = decide_tracks(scores, has_track, cal)
     tracks = {}
     for k, name in enumerate(("visual", "audio")):
         if not has_track[k]:
             tracks[name] = None
             continue
-        flag = bool(z[k] > threshold)
-        tracks[name] = dict(flagged=flag, standardized_score=float(z[k]),
-                            evidence_seconds=summarize(evidence[k]) if flag else [])
-    active_z = z[has_track]
-    return dict(duration_seconds=length, flagged=bool(active_z.max() > threshold), threshold=threshold,
-                tracks=tracks, mouth_tracking_coverage=covered / max(1, valid),
-                checkpoint_step=saved["step"])
+        flag = bool(dec["visual_flag"] if k == 0 else dec["audio_flag"])
+        tracks[name] = dict(
+            flagged=flag,
+            standardized_score=float(dec["z"][k]),
+            margin=float(dec["margin"][k]),
+            evidence_seconds=summarize(evidence[k]) if flag else [],
+        )
+    return dict(
+        duration_seconds=length,
+        flagged=bool(dec["overall_flag"]),
+        joint_margin=float(dec["joint_margin"]),
+        margin_threshold=float(dec["threshold"]),
+        tracks=tracks,
+        mouth_tracking_coverage=covered / max(1, valid),
+        checkpoint_step=saved["step"],
+    )
 
 
 if __name__ == "__main__":

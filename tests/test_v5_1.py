@@ -104,3 +104,71 @@ def test_strict_modality_independence_and_finite_backward():
     loss.backward()
     assert torch.isfinite(loss).item()
     assert all(torch.isfinite(p.grad).all().item() for p in model.parameters() if p.grad is not None)
+
+
+def test_verified_calibration_excludes_unverified_audio_and_is_symmetric():
+    from host_forensics.models.v5 import decide_tracks, fit_calibration
+    rng = np.random.default_rng(17)
+    n_verified = 150
+    n_unverified = 35
+    vis_scores = rng.normal(-2.0, 1.0, size=n_verified + n_unverified)
+    aud_scores = np.concatenate([
+        rng.normal(-5.0, 0.5, size=n_verified),
+        rng.normal(+15.0, 2.0, size=n_unverified),  # huge unverified TalkLip-like audio outliers
+    ])
+    scores = np.stack([vis_scores, aud_scores], axis=1)
+    has_valid = np.ones((n_verified + n_unverified, 2), dtype=bool)
+    vis_labels = np.zeros(n_verified + n_unverified, dtype=int)
+    aud_labels = np.array([0] * n_verified + [-1] * n_unverified, dtype=int)
+
+    cal = fit_calibration(scores, has_valid, vis_labels, aud_labels, target_far=0.05)
+    assert cal["n_visual"] == n_verified + n_unverified
+    assert cal["n_audio"] == n_verified
+    assert cal["n_av"] == n_verified
+    # Unverified audio outliers must NOT blow up audio cutoff or suppress visual detection
+    assert cal["audio"] < 3.0
+    assert cal["delta_av"] < 1.5
+
+    # A clear visual-only edit (+3.0 raw visual, clean -5.0 audio) MUST flag visual and NOT audio!
+    dec = decide_tracks(np.array([3.0, -5.0]), np.array([True, True]), cal)
+    assert dec["visual_flag"] is True
+    assert dec["audio_flag"] is False
+    assert dec["overall_flag"] is True
+
+    # Silent clip must still trigger visual cleanly
+    dec_silent = decide_tracks(np.array([3.0, -1e4]), np.array([True, False]), cal)
+    assert dec_silent["visual_flag"] is True
+    assert dec_silent["audio_flag"] is False
+    assert dec_silent["overall_flag"] is True
+
+
+def test_v5_2_lora_dual_host_and_gpu_sbv_backward():
+    if not torch.cuda.is_available():
+        pytest.skip("CUDA required for v5.2 LoRA + GPU SBV test")
+    from host_forensics.models.sbv_v5 import OnTheFlySBV
+    torch.backends.mha.set_fastpath_enabled(False)
+    model = HoSTV5(width=256, mode="paired", fast=True, vision_chunk=32,
+                   lora_rank=8, dual_host=True).cuda().train()
+    sbv = OnTheFlySBV(device="cuda", sbv_prob=1.0, launder_prob=1.0)
+    pairs = _load_pairs()
+    ins = next(r for r in pairs if r["method"] == "inswapper")
+    v0 = data.View(ins["files"][0], 0, 0)
+    v1 = data.View(ins["files"][1], 1, 0)
+    x0, x1 = data.sample(v0, 0.0), data.sample(v1, 0.0)
+    batch = {k: torch.from_numpy(np.stack([x0[k], x1[k]])).cuda() for k in x0}
+    batch = sbv.apply_batch(batch, step_seed=17)
+    # SBV should synthesize positive localized event labels on at least one track
+    assert (batch["event"][1] == 1).any().item()
+
+    with torch.autocast("cuda", dtype=torch.bfloat16):
+        out = model(batch)
+        loss, parts = objective(out, batch, model.ref, 0.25, 0.35)
+    loss.backward()
+    assert torch.isfinite(loss).item()
+    lora_grads = [p.grad for n, p in model.named_parameters() if ".lora_" in n and p.grad is not None]
+    assert len(lora_grads) > 0
+    assert all(torch.isfinite(g).all().item() for g in lora_grads)
+    # Trainable checkpoint must save LoRA weights without saving frozen backbone
+    sd = model.trainable_state_dict()
+    assert any(".lora_" in k for k in sd)
+    assert not any(k.startswith("frozen.") and ".lora_" not in k for k in sd)
