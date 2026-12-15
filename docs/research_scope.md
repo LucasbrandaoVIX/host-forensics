@@ -17,14 +17,14 @@
   - **Lip-sync edits** (full-clip or short partial-clip mouth synthesis, e.g., 0.5–2 s spliced inside a real recording).
 - **Negative class (Genuine controls):** Authentic camera-captured videos, including **benign non-AI processing** (recompression, resizing, cropping, frame-rate changes, gamma/color shifts, and ordinary cuts with no AI generation).
 
-### Explicitly Out-of-Scope
-- **Audio / speech manipulations:** Removed from the active scope (no speech encoder, no audio detection, no 4-way audio-visual attribution). Clips with untouched video and synthetic audio are *not* visual positives.
+### Explicitly Out-of-Scope (Active Phase)
+- **Audio / speech manipulations (temporarily deferred, not abandoned):** Paused while visual-only detection reaches SOTA (no speech encoder, audio head, or 4-way AV attribution in the active visual pipeline). Clips with untouched video and synthetic audio are *not* visual positives. Audio-visual forensics will be re-integrated once the visual detector is established.
 - **Fully synthetic video generation (T2V and I2V):** Text-to-video, image-to-video, single-image talking heads, and commercial digital-twin avatars without verified retained host footage (e.g., `TalkingHeadBench`, `MOZAIC` Wan S2V, `MAVOS-DD` Memo/Sonic/EchoMimic, and still-driven or stock-avatar subsets of `DF40` such as `SadTalker`, `MCNet`, `OneShot`, `TPSM`, `HyperReenact`, and `HeyGen`).
 - **Full-frame video redraws:** Video-to-video pipelines that re-synthesize the entire frame (e.g., `Wan Animate`).
 
-### Future Extensions (Parked, Outside Phase 1)
+### Deferred Extensions (Planned After Visual-Only SOTA)
+- **Audio-visual forensics:** Re-introducing speech synthesis/conversion detection and decoupled track attribution on top of a SOTA visual backbone.
 - **General scene & object edits:** Object removal, inpainting, and non-face background manipulation (e.g., ProPainter, VideoPainter). Keep the host-context formulation conceptually compatible, but defer datasets, code, and claims until the human-video core is established.
-- **Audio-visual forensics:** Re-introducing speech forensics and track attribution as a separate later extension once visual detection is strong.
 
 ---
 
@@ -77,5 +77,5 @@ Comparing candidate facial regions and time windows against a video's own reliab
 
 1. **Scope & documentation:** Keep this document and [hostbench_icml_goal.md](hostbench_icml_goal.md) as the single source of truth for the active visual-only research direction.
 2. **Benchmark filtering:** Separate `core` (edited real human videos) from `out_of_scope_synthesis` (I2V / avatars) and `out_of_scope_audio` (audio-only / AV joint) in [configs/hostbench.json](../configs/hostbench.json) and the HoSTBench dashboard without altering the frozen v1 lock digest.
-3. **Visual-only pipeline:** Support clean `--visual-only` training, data loading, GPU visual-only Diff-SBV, calibration, and HoSTBench inference in [src/host_forensics/models/v5.py](../src/host_forensics/models/v5.py), [src/host_forensics/data/v5.py](../src/host_forensics/data/v5.py), [src/host_forensics/models/sbv_v5.py](../src/host_forensics/models/sbv_v5.py), and [scripts/train_v5.py](../scripts/train_v5.py).
+3. **Visual-only pipeline & data hygiene:** Support clean `--visual-only` training, data loading, misaligned-pair filtering (`border_mae <= 10`), duration-matched dev evaluation, strictly pair-disjoint `FF++ c23` training diversity, GPU visual-only Diff-SBV, calibration, and HoSTBench inference. See [training_data_audit.md](training_data_audit.md).
 4. **Controlled ablations & baselines:** Run a clean visual-only baseline, compare against external visual baselines, and ablate host-context conditioning across matched seeds.

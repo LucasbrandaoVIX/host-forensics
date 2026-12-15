@@ -105,7 +105,11 @@ class EvalWindowDataset(Dataset):
         return len(self.todo)
 
     def __getitem__(self, idx):
-        item_idx, view, start = self.todo[idx]
+        entry = self.todo[idx]
+        if len(entry) == 4:
+            item_idx, view, start, win_dur = entry
+            return item_idx, data.sample(view, start, max_dur=win_dur, visual_only=self.visual_only)
+        item_idx, view, start = entry
         return item_idx, data.sample(view, start, visual_only=self.visual_only)
 
 
@@ -166,7 +170,7 @@ def estimate_scales(model, train, workers, visual_only=False):
     model.ref.tau.copy_((delta / model.ref.scale).mean(-1).quantile(0.9).clamp_min(0.01))
 
 
-def eval_items(sets, calibration, visual_only=False):
+def eval_items(sets, calibration, visual_only=False, match_dev_duration=True):
     rows = []
     genuine_sources = set()
     for method, groups in sorted(sets.items()):
@@ -180,6 +184,11 @@ def eval_items(sets, calibration, visual_only=False):
             unique.setdefault(group.source, group)
         limit = len(unique) if calibration else 64
         for g in list(unique.values())[:limit]:
+            # Match paired dev duration so long genuine clips (e.g., 60s LivePortrait / 16s TalkLip)
+            # are not unfairly max-pooled against shorter edited counterparts during selection.
+            pair_cap = None
+            if (not calibration) and match_dev_duration and len(g.views) >= 2:
+                pair_cap = min(data.duration(g.views[0].file), data.duration(g.views[1].file))
             if calibration:
                 slots = [(0, "native")]
             elif method == "mozaic" and not visual_only:
@@ -191,13 +200,19 @@ def eval_items(sets, calibration, visual_only=False):
                     if g.source in genuine_sources:
                         continue
                     genuine_sources.add(g.source)
-                rows.append((method, tag, g.views[i]))
+                rows.append((method, tag, g.views[i], pair_cap))
     return rows
 
 
 def predecode_eval(items, workers, visual_only=False):
     """Decode all dev/cal windows once in parallel across CPU workers."""
-    todo = [(i, v, t) for i, (_, _, v) in enumerate(items) for t in data.windows(v)]
+    todo = []
+    for i, item in enumerate(items):
+        v = item[2]
+        cap = item[3] if len(item) > 3 else None
+        for t in data.windows(v, max_dur=cap):
+            win_dur = 4.0 if cap is None else min(4.0, max(0.5, cap - t))
+            todo.append((i, v, t, win_dur))
     loader = DataLoader(
         EvalWindowDataset(todo, visual_only=visual_only),
         batch_size=32,
@@ -239,9 +254,9 @@ def predict_cached(model, cached_batches, n_items, micro_eval=16, use_fp32=False
 
 
 def selection(items, scores, has_valid, visual_only=False):
-    vis_y = np.array([v.visual for _, _, v in items])
-    aud_y = np.array([v.audio for _, _, v in items])
-    tags = [t for _, t, _ in items]
+    vis_y = np.array([item[2].visual for item in items])
+    aud_y = np.array([item[2].audio for item in items])
+    tags = [item[1] for item in items]
 
     # Exclude vocoded duplicates from marginal visual calibration; keep them for audio calibration.
     if visual_only:
@@ -262,7 +277,8 @@ def selection(items, scores, has_valid, visual_only=False):
     vis_eval_y, vis_eval_s = [], []
     aud_eval_y, aud_eval_s = [], []
 
-    for i, (m, tag, view) in enumerate(items):
+    for i, item in enumerate(items):
+        m, tag, view = item[0], item[1], item[2]
         z_i = dec["z"][i]
         hv = has_valid[i]
         # Evaluate marginal visual recall at visual 5% FAR and cross-track bleed under unified AV rule.
@@ -359,7 +375,10 @@ def train(args):
     torch.backends.cudnn.benchmark = True
     torch.set_num_threads(2)
 
-    raw = data.manifests(args.lav_root, args.lav_meta)
+    raw = data.manifests(
+        args.lav_root, args.lav_meta,
+        ffpp_root=args.ffpp_root, max_border_mae=args.max_border_mae,
+    )
     groups = data.by_source(raw["train"])
     dev = eval_items(raw["dev"], False, visual_only=args.visual_only)
     cal = eval_items(raw["cal"], True, visual_only=args.visual_only)
@@ -545,8 +564,8 @@ def train(args):
     model.load_trainable_state_dict(selected["model"])
     cal_cached = predecode_eval(cal, args.workers, visual_only=args.visual_only)
     preds, cal_hv = predict_cached(model, cal_cached, len(cal), micro_eval=8, use_fp32=True)
-    vis_labels = np.array([v.visual for _, _, v in cal])
-    aud_labels = np.array([v.audio for _, _, v in cal])
+    vis_labels = np.array([item[2].visual for item in cal])
+    aud_labels = np.array([item[2].audio for item in cal])
     calibration = fit_calibration(
         preds, cal_hv, vis_labels, aud_labels, target_far=0.05, visual_only=args.visual_only
     )
@@ -562,6 +581,10 @@ if __name__ == "__main__":
     p.add_argument("--out", required=True)
     p.add_argument("--lav-root", default="/tmp/lavdf_xl_raw")
     p.add_argument("--lav-meta", required=True)
+    p.add_argument("--ffpp-root", default=None,
+                   help="Optional FaceForensics++_C23 directory for strictly pair-disjoint train (<720) / dev (720..859) diversity.")
+    p.add_argument("--max-border-mae", type=float, default=data.MAX_BORDER_MAE,
+                   help="Drop misaligned training pairs with outer-border MAE above this threshold.")
     p.add_argument("--seed", type=int, default=17)
     p.add_argument("--mode", choices=["paired", "free", "constant", "absolute"], default="paired")
     p.add_argument("--width", type=int, choices=[128, 256], default=256)

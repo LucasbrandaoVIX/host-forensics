@@ -317,3 +317,35 @@ def test_visual_only_selection_without_audio():
     assert report["dev_calibration"]["visual_only"] is True
 
 
+def test_training_audit_fixes_border_filter_ffpp_disjointness_and_window_cap(tmp_path):
+    # 1. Verify border_mae > 10.0 misaligned pairs are filtered out by default.
+    pairs = _load_pairs()
+    kept = data.paired_folds()
+    assert all(r["border_mae"] <= data.MAX_BORDER_MAE for _, r in kept)
+    high_err = sum(1 for r in pairs if r["border_mae"] > data.MAX_BORDER_MAE)
+    assert high_err >= 10
+
+    # 2. Verify FF++ strict pair-disjoint loader excludes FaceShifter and any ID >= 860 (target OR donor).
+    for sub in ("original", "Deepfakes", "Face2Face", "FaceShifter"):
+        (tmp_path / sub).mkdir()
+    for vid in ("001", "002", "730", "731", "860", "900"):
+        (tmp_path / "original" / f"{vid}.mp4").write_bytes(b"")
+    for fname in ("001_002.mp4", "001_730.mp4", "001_860.mp4", "730_731.mp4", "730_900.mp4", "860_900.mp4"):
+        (tmp_path / "Deepfakes" / fname).write_bytes(b"")
+    (tmp_path / "FaceShifter" / "001_002.mp4").write_bytes(b"")
+
+    ff = data._ffpp_strict_groups(tmp_path)
+    train_files = [Path(g.views[1].file).name for g in ff["train"]]
+    dev_files = [Path(g.views[1].file).name for g in ff["dev"]]
+    assert train_files == ["001_002.mp4"]
+    assert dev_files == ["730_731.mp4"]
+
+    # 3. Verify paired duration capping limits long dev windows cleanly.
+    ins = next(r for r in pairs if r["method"] == "inswapper")
+    full_w = data.windows(data.View(ins["files"][0], 0, 0))
+    capped_w = data.windows(data.View(ins["files"][0], 0, 0), max_dur=3.5)
+    assert capped_w == [0.0]
+    assert len(capped_w) <= len(full_w)
+
+
+

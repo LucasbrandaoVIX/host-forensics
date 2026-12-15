@@ -22,6 +22,8 @@ FAST_FRAMES = 80  # 4.0 s at 20 Hz (1:1 with 50 ms timeline bins; avoids 24 vs 2
 CTX_FRAMES = 16   # 4.0 s at 4 Hz
 CTX_IDX = np.round(np.linspace(0, FAST_FRAMES - 1, CTX_FRAMES)).astype(int)
 MAX_DECODE_SIDE = 512
+MAX_BORDER_MAE = 10.0
+FFPP_TRAIN_METHODS = ("Deepfakes", "Face2Face", "FaceSwap", "NeuralTextures")
 
 
 def bucket(s):
@@ -44,12 +46,15 @@ class Group:
     views: list[View]
 
 
-def paired_folds():
+def paired_folds(max_border_mae=MAX_BORDER_MAE):
     """Reserve compact source/driver neighborhoods per language before seeing scores."""
     import re
     import pyarrow as pa
 
-    rows = json.loads((ROOT / "paired/pairs.json").read_text())
+    rows = [
+        r for r in json.loads((ROOT / "paired/pairs.json").read_text())
+        if float(r.get("border_mae", 0.0)) <= max_border_mae
+    ]
     table = pa.ipc.open_stream(str(ROOT / "data-00000-of-00001.arrow")).read_all()
     paths = {hashlib.sha256(p.encode()).hexdigest(): Path(p).stem
              for p in table["video_path"].to_pylist() if "/liveportrait/" in p}
@@ -111,7 +116,41 @@ def paired_folds():
     return output
 
 
-def manifests(lav_root, lav_meta):
+def _ffpp_strict_groups(ffpp_root):
+    """Load strictly pair-disjoint FF++ c23 train (<720) and dev (720..859) groups.
+
+    Excludes FaceShifter (kept zero-shot) and requires BOTH target and donor IDs to lie
+    inside the same split so zero identities leak into HoSTBench test IDs (860..999).
+    """
+    ff = Path(ffpp_root).expanduser()
+    orig_dir = ff / "original"
+    if not orig_dir.is_dir():
+        raise FileNotFoundError(f"FF++ original directory not found: {orig_dir}")
+    origs = {p.stem: p for p in orig_dir.glob("*.mp4")}
+    out = {"train": [], "dev": []}
+    for method in FFPP_TRAIN_METHODS:
+        mdir = ff / method
+        if not mdir.is_dir():
+            continue
+        for p in sorted(mdir.glob("*.mp4")):
+            parts = p.stem.split("_")
+            if len(parts) < 2 or not (parts[0].isdigit() and parts[1].isdigit()):
+                continue
+            t_id, s_id = int(parts[0]), int(parts[1])
+            orig = origs.get(parts[0])
+            if orig is None:
+                continue
+            if t_id < 720 and s_id < 720:
+                part = "train"
+            elif 720 <= t_id < 860 and 720 <= s_id < 860:
+                part = "dev"
+            else:
+                continue
+            out[part].append(Group("ffpp", f"ff/{parts[0]}", [View(str(orig), 0, -1), View(str(p), 1, -1)]))
+    return out
+
+
+def manifests(lav_root, lav_meta, ffpp_root=None, max_border_mae=MAX_BORDER_MAE):
     """Use development for selection, calibration once, and never read test media."""
     split = {k: defaultdict(list) for k in ("train", "dev", "cal")}
 
@@ -145,7 +184,7 @@ def manifests(lav_root, lav_meta):
                  for v in (0, 1)]
         add(part, "mozaic", name[8:19], views)
 
-    for part, r in paired_folds():
+    for part, r in paired_folds(max_border_mae=max_border_mae):
         m = r["method"]
         real, fake = r["files"]
         # TalkLip swaps driving speech; omit audio supervision on TalkLip.
@@ -162,6 +201,12 @@ def manifests(lav_root, lav_meta):
             add(r["split"], "lavdf", r["original"],
                 [View(str(real), 0, 0, ()), View(str(fake), 1, int(r["modify_audio"]),
                                                intervals, r["duration"])])
+
+    if ffpp_root:
+        ff_groups = _ffpp_strict_groups(ffpp_root)
+        for part, gs in ff_groups.items():
+            split[part]["ffpp"].extend(gs)
+
     if any(not split["train"][m] for m in ("mozaic", "liveportrait", "talklip", "lavdf")):
         raise ValueError("Missing required v5.1 training group")
     for part, sets in split.items():
@@ -186,12 +231,21 @@ def pair(group, rng, visual_only=False):
 def draw(sets, rng, local, visual_only=False):
     # Sample the source first, then its derivative, so repeated clips don't dominate.
     if visual_only:
+        has_ffpp = bool(sets.get("ffpp"))
         if local:
-            methods = ("talklip", "liveportrait", "mozaic", "inswapper", "lavdf")
-            weights = (22.0, 31.0, 26.0, 8.0, 13.0)
+            if has_ffpp:
+                methods = ("liveportrait", "talklip", "ffpp", "mozaic", "lavdf", "inswapper")
+                weights = (26.0, 20.0, 20.0, 15.0, 13.0, 6.0)
+            else:
+                methods = ("liveportrait", "talklip", "mozaic", "lavdf", "inswapper")
+                weights = (32.0, 24.0, 20.0, 16.0, 8.0)
         else:
-            methods = ("mozaic", "liveportrait", "inswapper", "lavdf")
-            weights = (58.0, 17.0, 8.5, 16.5)
+            if has_ffpp:
+                methods = ("ffpp", "mozaic", "liveportrait", "lavdf", "inswapper")
+                weights = (30.0, 25.0, 20.0, 17.5, 7.5)
+            else:
+                methods = ("mozaic", "liveportrait", "lavdf", "inswapper")
+                weights = (40.0, 28.0, 22.0, 10.0)
     elif local:
         methods = ("talklip", "liveportrait", "mozaic", "inswapper", "freevc", "lavdf")
         weights = (20.0, 30.0, 25.0, 7.5, 5.0, 12.5)
@@ -580,6 +634,9 @@ def training_pair(group, seed, visual_only=False):
     return x, y
 
 
-def windows(view):
-    end = max(0.0, duration(view.file) - 4.0)
+def windows(view, max_dur=None):
+    dur = duration(view.file)
+    if max_dur is not None:
+        dur = min(dur, float(max_dur))
+    end = max(0.0, dur - 4.0)
     return [*np.arange(0.0, end, 2.0).tolist(), end]
