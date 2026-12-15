@@ -1,0 +1,400 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HoSTBench · Model leaderboard</title>
+<style>
+:root{color-scheme:light;--ink:#152f34;--quiet:#496268;--paper:#f5f6ef;--line:#d4ded7;--accent:#166958;--deep:#102f2d;--soft:#e0f0e6;--card:#fffefa;font-family:system-ui,sans-serif}
+*{box-sizing:border-box} body{margin:0;background:var(--paper);color:var(--ink)} button,input,select{font:inherit;color:inherit} button,select{cursor:pointer} :focus-visible{outline:3px solid #bb6e18;outline-offset:3px} a{color:var(--accent)}
+.wrap{width:min(1420px,calc(100% - 64px));margin:auto} header{background:var(--deep);color:#f7fbf3;padding:35px 0 39px;border-bottom:5px solid #83cdae} header .wrap{display:flex;align-items:end;justify-content:space-between;gap:24px;flex-wrap:wrap}
+header p{color:#c1ded3;margin:.55rem 0 0} h1{font-size:clamp(2.4rem,5vw,4.2rem);letter-spacing:-.07em;margin:0;line-height:1} h2{font-size:1.55rem;letter-spacing:-.04em;margin:0}
+#coverage{margin:0;display:flex;gap:24px;flex-wrap:wrap} #coverage div{min-width:90px} #coverage dt{font-size:.76rem;color:#c1ded3} #coverage dd{margin:3px 0 0;font:600 1.28rem ui-monospace,monospace}
+main{padding:26px 0 60px} section{margin-top:25px}.status{border:1px solid var(--line);background:var(--card);border-left:4px solid var(--accent);padding:11px 15px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;color:var(--quiet);font-size:.88rem}.status strong{color:var(--ink)}
+.bar{display:flex;align-items:start;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:14px} .bar p{margin:.35rem 0 0}.muted{color:var(--quiet);font-size:.87rem}.controls,.chips{display:flex;gap:9px 10px;align-items:end;flex-wrap:wrap;margin:14px 0}.controls label{display:grid;gap:5px;min-width:110px}.controls label span,.field-label{font-size:.75rem;font-weight:650;color:var(--quiet)} .controls input,.controls select,.secondary{padding:.55rem .62rem;border:1px solid #b9c9c2;border-radius:6px;background:var(--card);min-height:39px;max-width:100%}.controls input{width:185px}.chips{align-items:center}.chips button{border:1px solid #b9c9c2;background:var(--card);padding:.42rem .7rem;border-radius:5px;font-size:.83rem}.chips button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:white}.secondary{font-size:.83rem}
+.table-frame{overflow:auto;border:1px solid var(--line);border-radius:9px;background:var(--card)} table{width:100%;border-collapse:collapse;text-align:left;font-variant-numeric:tabular-nums} th,td{padding:.66rem .78rem;border-bottom:1px solid var(--line);white-space:nowrap} thead th{background:#eaf1ec;font-size:.78rem;font-weight:650;color:#29494c} tbody tr:last-child td,tbody tr:last-child th{border-bottom:0} td.num,th.num{text-align:right} td.num{font-family:ui-monospace,monospace;font-size:.87rem} th button,.row-toggle,.select-case{background:none;border:0;padding:0;text-align:inherit;color:inherit} .row-toggle{font-weight:680}.row-toggle span{display:inline-block;width:15px;color:var(--accent)}th button:hover,.row-toggle:hover,.select-case:hover{text-decoration:underline}.select-case{color:var(--accent);font-weight:630}.primary{font-weight:700}.bad{color:#8c361b}.alias{margin-left:7px;font-size:.69rem;color:var(--quiet);font-weight:400}.detail td{white-space:normal;background:#eef4ee}.detail .table-frame{margin:.4rem 0 .6rem}.detail p{margin:.4rem 0}.empty{text-align:center;padding:1.5rem;color:var(--quiet)}.foot{margin:12px 0 0;max-width:100ch}.catalog-tools{display:flex;gap:12px;align-items:center}.catalog-tools select{max-width:100%}details summary{cursor:pointer;font-weight:680}details p{max-width:100ch} #column-choice{position:relative} #column-choice fieldset{position:absolute;right:0;width:max-content;max-width:80vw;z-index:1;padding:12px;background:var(--card);border:1px solid var(--line);box-shadow:0 6px 20px #152f3429} #column-choice label{display:block;margin:5px}
+.leader-actions{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
+.leader-actions a{font-size:.85rem;font-weight:650}.guide-grid,.bench-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:12px}
+.guide-grid{margin:12px 0}.guide-grid div,.benchmark-card{background:var(--card);border:1px solid var(--line);border-radius:9px;padding:15px 16px}
+.guide-grid dt,.benchmark-card h3{font-weight:700;font-size:.99rem;margin:0}.guide-grid dd{margin:.5rem 0 0;line-height:1.45}.benchmark-card p{line-height:1.45;margin:.55rem 0}
+.guide-example{background:var(--soft);border-left:4px solid var(--accent);padding:13px 16px;margin:12px 0 18px;line-height:1.5}
+.guide-heading{margin:1.35rem 0 .7rem;font-size:1.11rem}.benchmark-actions{display:flex;align-items:center;gap:13px;flex-wrap:wrap;font-size:.82rem}
+@media(max-width:600px){.wrap{width:calc(100% - 28px)}header{padding:25px 0}#coverage{gap:12px}.controls label{flex:1 1 125px}.controls input{width:100%}th,td{padding:.55rem .65rem}}
+</style>
+</head>
+<body>
+<header><div class="wrap"><div><h1>HoSTBench</h1><p>Audio and video forgery detection across model versions</p></div><dl id="coverage"></dl></div></header>
+<main class="wrap">
+<div class="status" role="status"><strong id="state">Loading benchmark results</strong><span id="stamp"></span></div>
+<section aria-labelledby="board-title">
+<div class="bar"><div><h2 id="board-title" tabindex="-1">Model leaderboard</h2><p class="muted" id="scope"></p></div>
+<div class="leader-actions"><a href="#reading-scores">How to read the scores</a><a href="#benchmark-guide">What each benchmark tests</a><details id="column-choice"><summary class="secondary">Choose suite columns</summary><fieldset id="columns"><legend>Suite columns</legend></fieldset></details></div></div>
+<div class="chips" id="suites" aria-label="Manipulation suites"></div>
+<div class="controls">
+<label><span>Find model</span><input type="search" id="query" placeholder="e.g. v5.2"></label>
+<label><span>Input</span><select id="mode"><option value="visual">Muted video</option><option value="av">Audio + video</option></select></label>
+<label><span>Decision policy</span><select id="policy"><option value="common">Common calibration</option><option value="native">Native calibration</option></select></label>
+<label><span>Benchmark</span><select id="panel"></select></label>
+<label><span>Generator or condition</span><select id="generator"></select></label>
+<label><span>Benchmark year</span><select id="benchmarkYear"></select></label>
+<label><span>Generator year</span><select id="generatorYear"></select></label>
+<label><span>Difficulty</span><select id="difficulty"><option value="">All difficulty levels</option><option value="hard">Hard</option><option value="medium">Moderate</option><option value="easy">Easier</option><option value="unrated">Unrated</option></select></label>
+<button class="secondary" id="reset" type="button">Reset filters</button>
+</div>
+<div class="table-frame"><table aria-label="Model leaderboard"><thead id="head"></thead><tbody id="models"></tbody></table></div>
+<p class="foot muted">The default sort prioritizes the 5% false-alarm budget, then recall and AUROC. Filters average selected generators within each panel, then weight panels equally. False alarms use each matching panel’s genuine cohort. Calibration alternatives share their original model’s weights.</p>
+</section>
+<section aria-labelledby="catalog-title">
+<div class="bar"><div><h2 id="catalog-title">Benchmark catalog</h2><p id="catalog-count" class="muted"></p></div>
+<label class="catalog-tools"><span class="field-label">Sort cases</span><select class="secondary" id="catalogSort"><option value="benchmarkYear">Newest benchmarks</option><option value="generatorYear">Newest generators</option><option value="hardest">Hardest first</option><option value="easiest">Easiest first</option><option value="name">Generator or condition</option></select></label></div>
+<div class="table-frame"><table aria-label="Benchmark catalog"><thead><tr><th scope="col">Generator or condition</th><th scope="col">Benchmark</th><th scope="col">Manipulation</th><th scope="col">Benchmark year</th><th scope="col">Generator year</th><th scope="col">Difficulty</th><th scope="col" class="num">Edited clips</th></tr></thead><tbody id="catalog"></tbody></table></div>
+<details class="foot muted"><summary>How years and difficulty are assigned</summary>
+<p>Years refer to a documented paper or benchmark release. A combined condition uses the newest documented component year. Undated project panels and generators without verified years display a dash.</p>
+<p>Difficulty uses the median common-calibration AUROC of three fixed historical references for each benchmark, generator and input mode. Hard is below 75%, moderate is 75% to below 90%, and easier is 90% or higher. A case stays unrated until all three are available. The tiers describe these reference models on the locked data.</p>
+<p id="refs"></p><p id="release"></p></details>
+</section>
+<section aria-labelledby="reading-scores">
+<div class="bar"><div><h2 id="reading-scores">How to read the scores</h2><p class="muted">The leaderboard answers three different questions about the same detector.</p></div></div>
+<dl class="guide-grid">
+  <div><dt>Recall · How many edits did it catch?</dt>
+    <dd>If a detector flags 16 of 60 edited clips, its recall is 26.7%. Higher is better at a similar false-alarm rate.</dd></div>
+  <div><dt>AUROC · How well does it rank edits?</dt>
+    <dd>An AUROC of 80.8% means an edited clip scores higher than a genuine clip in about 81 out of 100 random pairs, counting a tie as half. It uses the scores before applying a cutoff. About 50% is chance-level ranking and 100% is perfect ranking.</dd></div>
+  <div><dt>False-alarm rate (FAR) · How often does it flag genuine clips?</dt>
+    <dd>If it flags 2 of 25 genuine clips, its FAR is 8%. Lower is better. <strong>Worst FAR</strong> is the highest rate across the benchmarks you selected. HoSTBench targets 5% on each benchmark.</dd></div>
+</dl>
+<p class="guide-example"><strong>From the leaderboard.</strong> On LipSync-A, v5.1 had 80.8% AUROC with muted video and common calibration. At the chosen cutoff, it flagged 16 of 60 edited clips and 0 of 60 genuine clips. The model often ranked the edits higher, while most edits still scored below the cutoff.</p>
+<details class="foot"><summary>Other terms on the leaderboard</summary>
+  <dl>
+    <dt><strong>Common and native calibration</strong></dt>
+    <dd>Common calibration sets each model’s cutoff with the same genuine recordings and the same fitting rule. Native calibration uses the cutoff policy saved with the model. Test footage can have a higher false-alarm rate than the fitting recordings.</dd>
+    <dt><strong>Overall score</strong></dt>
+    <dd>HoSTBench gives each generator equal weight within its benchmark, then gives each selected benchmark equal weight. A large benchmark therefore has the same influence as a small one.</dd>
+    <dt><strong>Exact track attribution</strong></dt>
+    <dd>The detector must flag every edited track and leave any genuine track unflagged. On an audio-only edit, flagging both tracks counts toward detection recall and fails exact attribution.</dd>
+    <dt><strong>Temporal localization</strong></dt>
+    <dd>This measures how well the predicted time spans overlap the known edits. The detailed report uses mean average precision (mAP) across several overlap requirements.</dd>
+    <dt><strong>95% interval in the iteration audit</strong></dt>
+    <dd>This shows how much the estimated change in recall varies when HoSTBench resamples source groups and cutoff controls. An interval that crosses zero leaves the direction of the change uncertain.</dd>
+  </dl>
+</details>
+<h2 class="guide-heading" id="benchmark-guide">What each benchmark tests</h2>
+<p class="muted">Counts show the clips used by HoSTBench. Some benchmarks share genuine footage.</p>
+<div class="bench-grid" id="benchmark-cards"></div>
+</section>
+<section id="audit" aria-labelledby="audit-title"><div class="bar"><div><h2 id="audit-title">Iteration audit</h2><p class="muted">Full visual suite under common calibration. Changes are in percentage points.</p></div></div><div class="table-frame"><table aria-label="Paired iteration audit"><thead><tr><th scope="col">Comparison</th><th scope="col">Recall change</th><th scope="col">95% interval with recalibration</th><th scope="col">Assessment</th></tr></thead><tbody id="pairs"></tbody></table></div></section>
+</main>
+<script id="snapshot" type="application/json">{}</script>
+<script>
+"use strict";
+const el = id => document.getElementById(id);
+const controls = ["query", "mode", "policy", "panel", "generator", "benchmarkYear", "generatorYear", "difficulty", "catalogSort"];
+const val = id => el(id).value;
+const esc = value => String(value ?? "").replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[ch]);
+const heat = value => Number.isFinite(value)
+  ? ' style="background-color:rgb(44 139 110 / ' + (.20 * value).toFixed(3) + ')"' : "";
+const percent = value => Number.isFinite(value) ? (100 * value).toFixed(1) + "%" : "—";
+const points = value => (value > 0 ? "+" : "") + (100 * value).toFixed(2);
+const number = value => value.toLocaleString();
+const groupName = row => row.name || row.generator;
+const mean = values => values.reduce((sum, value) => sum + value, 0) / values.length;
+const byLabel = (a, b) => a.localeCompare(b, undefined, {numeric:true});
+const openModels = new Set();
+let data;
+let suite = "";
+let chosenColumns = new Set();
+let sort = {key:"budget", direction:-1};
+let live = location.protocol.startsWith("http") && document.location.hostname !== "";
+let loadedTimestamp;
+
+function options(id, labels, defaultLabel) {
+  const previous = val(id);
+  const entries = [["", defaultLabel], ...labels];
+  el(id).replaceChildren(...entries.map(([key,label]) => new Option(label, key)));
+  if (entries.some(([key]) => key === previous)) el(id).value = previous;
+}
+function yearChoice(id, dates) {
+  const years = [...new Set(dates.filter(Number.isFinite))].sort((a,b) => b-a);
+  options(id, [...years.map(year => [String(year), String(year)]), ["unknown","Undated"]], "All years");
+}
+function modeOptions() {
+  const rows = data.cells.filter(row => row.mode === val("mode"));
+  const panels = [...new Set(rows.map(row => row.panel))];
+  options("panel", panels.map(key => [key,data.panels[key].name]).sort((a,b) => byLabel(a[1],b[1])), "All benchmarks");
+  const names = new Map();
+  for (const row of rows) {
+    names.set(row.generator, groupName(row));
+    for (const component of row.components || []) names.set(component, component);
+  }
+  options("generator", [...names].sort((a,b) => byLabel(a[1],b[1])), "All generators");
+  yearChoice("benchmarkYear", panels.map(key => data.panels[key].year));
+  yearChoice("generatorYear", rows.map(row => row.year));
+  if (!rows.some(row => row.suite === suite)) suite = "";
+}
+function matchYear(year, filter) {
+  return !filter || (filter === "unknown" ? year == null : String(year) === filter);
+}
+function metric(model, row) {
+  return model?.panels?.[row.panel]?.by_generator?.[row.generator];
+}
+function aggregate(model, rows) {
+  if (!rows.length || !model) return null;
+  const byPanel = new Map();
+  for (const row of rows) {
+    const score = metric(model, row);
+    if (!score || score.positive !== row.positive || score.negative !== row.negative) return null;
+    if (!byPanel.has(row.panel)) byPanel.set(row.panel, []);
+    byPanel.get(row.panel).push(score);
+  }
+  const panels = [...byPanel.values()];
+  return {recall:mean(panels.map(values => mean(values.map(m => m.recall)))),
+          auc:mean(panels.map(values => mean(values.map(m => m.auroc)))),
+          far:Math.max(...panels.map(values => values[0].far))};
+}
+function selectedCells() {
+  return data.cells.filter(row => row.mode === val("mode") && (!suite || row.suite === suite)
+    && (!val("panel") || row.panel === val("panel"))
+    && (!val("generator") || row.generator === val("generator") || (row.components || []).includes(val("generator")))
+    && (!val("difficulty") || row.difficulty === val("difficulty"))
+    && matchYear(data.panels[row.panel].year, val("benchmarkYear")) && matchYear(row.year, val("generatorYear")));
+}
+function attribute(model, row) {
+  const count = model?.panels?.[row.panel]?.confusion?.[row.track]?.[row.track];
+  return Number.isFinite(count) ? count / row.positive : null;
+}
+function modelDetails(model, rows) {
+  if (!model) return '<p class="muted">Scores are unavailable for this input and decision policy.</p>';
+  const av = val("mode") === "av";
+  const lines = rows.map(row => {
+    const m = metric(model,row);
+    if (!m) return "";
+    const correctTrack = av ? percent(attribute(model,row)) : "";
+    return `<tr><td>${esc(groupName(row))}</td><td>${esc(data.panels[row.panel].name)}</td>
+      <td class="num">${percent(m.recall)}</td><td class="num">${percent(m.auroc)}</td>
+      <td class="num">${m.false_alarms}/${m.negative}</td>${av ? '<td class="num">' + correctTrack + '</td>' : ""}</tr>`;
+  }).join("");
+  return `<div class="table-frame"><table aria-label="Per-generator details"><thead><tr><th>Generator or condition</th><th>Benchmark</th>
+    <th class="num">Detection recall</th><th class="num">AUROC</th><th class="num">False alarms</th>
+    ${av ? '<th class="num">Exact track attribution</th>' : ""}</tr></thead><tbody>${lines}</tbody></table></div>`;
+}
+function modelTable(rows, categories) {
+  const titles = {name:"Model",recall:"Recall",auc:"AUROC",far:"Worst FAR",status:"Run status"};
+  const keys = ["name","recall","auc","far",...categories,"status"];
+  const header = key => {
+    const active = sort.key === key || key === "recall" && sort.key === "budget";
+    const direction = sort.direction < 0 ? "descending" : "ascending";
+    const arrow = active ? sort.direction < 0 ? " ↓" : " ↑" : "";
+    return `<th scope="col"${active ? ' aria-sort="' + direction + '"' : ""} class="${["name","status"].includes(key) ? "" : "num"}">
+      <button type="button" data-sort="${key}">${esc(titles[key] || data.suites[key])}${arrow}</button></th>`;
+  };
+  el("head").innerHTML = "<tr>" + keys.map(header).join("") + "</tr>";
+  const board = data.roster.filter(name => name.toLowerCase().includes(val("query").trim().toLowerCase())).map(name => {
+    const model = data.models[name]?.results?.[val("policy")]?.[val("mode")];
+    const stats = aggregate(model, rows);
+    const columns = Object.fromEntries(categories.map(key => [key, aggregate(model,rows.filter(row => row.suite === key))?.recall]));
+    const status = data.models[name] && !model ? "Input unavailable" : data.jobs[name] || "Queued";
+    return {name, model, stats, columns, status};
+  });
+  board.sort((a,b) => {
+    const {key,direction} = sort;
+    if (key === "name" || key === "status") return direction * byLabel(a[key], b[key]) || byLabel(a.name,b.name);
+    if (key === "budget") {
+      if (!a.stats || !b.stats) return Number(!a.stats) - Number(!b.stats) || byLabel(a.name,b.name);
+      return Number(a.stats.far > .05) - Number(b.stats.far > .05)
+        || b.stats.recall - a.stats.recall || b.stats.auc - a.stats.auc || byLabel(a.name,b.name);
+    }
+    const left = a.stats?.[key] ?? a.columns[key];
+    const right = b.stats?.[key] ?? b.columns[key];
+    return Number(left == null) - Number(right == null) || direction * ((left ?? 0) - (right ?? 0)) || byLabel(a.name,b.name);
+  });
+  el("models").innerHTML = board.length ? board.map((r,i) => {
+    const open = openModels.has(r.name);
+    const alias = data.aliases[r.name] ? '<span class="alias">calibration variant</span>' : "";
+    return `<tr><th scope="row"><button class="row-toggle" type="button" data-model="${esc(r.name)}" aria-expanded="${open}" aria-controls="model-${i}"><span aria-hidden="true">${open ? "▾" : "▸"}</span>${esc(r.name)}</button>${alias}</th>
+      <td class="num primary"${heat(r.stats?.recall)}>${percent(r.stats?.recall)}</td><td class="num">${percent(r.stats?.auc)}</td>
+      <td class="num ${r.stats?.far > .05 ? "bad" : ""}">${percent(r.stats?.far)}</td>
+      ${categories.map(key => `<td class="num"${heat(r.columns[key])}>${percent(r.columns[key])}</td>`).join("")}<td class="muted">${esc(r.status)}</td></tr>
+      <tr id="model-${i}" class="detail"${open ? "" : " hidden"}><td colspan="${keys.length}">${open ? modelDetails(r.model, rows) : ""}</td></tr>`;
+  }).join("") : `<tr><td colspan="${keys.length}" class="empty">No models match your search.</td></tr>`;
+}
+function sourceLabel(label, url) {
+  return url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(label)}</a>` : esc(label);
+}
+function catalogTable(rows) {
+  const date = (r,key) => key === "benchmarkYear" ? data.panels[r.panel].year : r.year;
+  const label = {hard:"Hard",medium:"Moderate",easy:"Easier",unrated:"Unrated"};
+  const order = val("catalogSort");
+  const sorted = [...rows].sort((a,b) => {
+    const alphabetical = byLabel(groupName(a),groupName(b));
+    if (order === "name") return alphabetical;
+    if (order === "hardest" || order === "easiest") {
+      if (a.referenceAuc == null || b.referenceAuc == null)
+        return Number(a.referenceAuc == null) - Number(b.referenceAuc == null) || alphabetical;
+      return (a.referenceAuc - b.referenceAuc) * (order === "hardest" ? 1 : -1) || alphabetical;
+    }
+    return (date(b,order) ?? -1) - (date(a,order) ?? -1) || alphabetical;
+  });
+  el("catalog").innerHTML = sorted.length ? sorted.map(row => {
+    const panel = data.panels[row.panel];
+    const scope = data.suites[row.suite];
+    return `<tr><th scope="row"><button type="button" class="select-case" data-case="${esc(row.id)}" title="Select this case">${esc(groupName(row))}</button></th>
+      <td><a href="#about-${esc(row.panel)}">${esc(panel.name)}</a></td><td>${esc(scope)}</td><td>${panel.year ?? "—"}</td>
+      <td>${sourceLabel(row.year ?? "—",row.source)}</td><td>${label[row.difficulty]}${row.referenceAuc == null ? "" : " · " + percent(row.referenceAuc)}</td>
+      <td class="num">${number(row.positive)}</td></tr>`;
+  }).join("") : '<tr><td class="empty" colspan="7">No benchmark cases match these filters.</td></tr>';
+  el("catalog-count").textContent = `${rows.length} of ${data.cells.filter(row=>row.mode===val("mode")).length} cases in this input mode`;
+}
+function render() {
+  const rows = selectedCells();
+  const available = new Set(data.cells.filter(row => row.mode === val("mode")).map(row => row.suite));
+  const categories = Object.keys(data.suites).filter(key => available.has(key));
+  el("suites").innerHTML = [["","All suites"], ...Object.entries(data.suites)]
+    .map(([key,label]) => `<button type="button" data-suite="${key}" aria-pressed="${key === suite}">${esc(label)}</button>`).join("");
+  el("columns").innerHTML = '<legend>Suite columns</legend>' + categories.map(key =>
+    `<label><input type="checkbox" value="${key}" ${chosenColumns.has(key) ? "checked" : ""}> ${esc(data.suites[key])}</label>`).join("");
+  const shown = categories.filter(key => chosenColumns.has(key) && rows.some(row => row.suite === key));
+  if (!["name","budget","recall","auc","far","status",...shown].includes(sort.key)) sort = {key:"budget",direction:-1};
+  el("scope").textContent = `${suite ? data.suites[suite] : "All manipulation suites"} · ${rows.length} cases · ${number(rows.reduce((n,r)=>n+r.positive,0))} edited entries`;
+  modelTable(rows, shown);
+  catalogTable(rows);
+  el("refs").textContent = "Muted video references: " + data.references.visual.join(", ") +
+    ". Audio + video references: " + data.references.av.join(", ") + ".";
+}
+function benchmarkGuide() {
+  el("benchmark-cards").innerHTML = Object.entries(data.panels).map(([id, panel]) => {
+    const rows = data.cells.filter(row => row.panel === id);
+    const modes = new Set(rows.map(row => row.mode));
+    const widestMode = modes.has("av") ? "av" : "visual";
+    const sample = rows.filter(row => row.mode === widestMode);
+    const genuine = sample[0].negative;
+    const edited = sample.reduce((total, row) => total + row.positive, 0);
+    const input = modes.has("av") ? "Muted video or audio + video" : "Muted video";
+    return `<article class="benchmark-card" id="about-${esc(id)}">
+      <h3>${esc(panel.name)}</h3>
+      <p class="muted">${genuine} genuine · ${edited} edited · ${input}</p>
+      <p>${esc(panel.description)}</p>
+      <div class="benchmark-actions"><button class="select-case" type="button" data-panel="${esc(id)}"
+        aria-label="Show scores for ${esc(panel.name)}">View scores</button>
+        ${panel.source ? sourceLabel("Benchmark source", panel.source) : ""}</div>
+    </article>`;
+  }).join("");
+}
+function update(incoming) {
+  const first = !data;
+  data = incoming;
+  if (first) {
+    chosenColumns = new Set(Object.keys(data.suites));
+    modeOptions();
+    benchmarkGuide();
+  }
+  el("coverage").innerHTML = `<div><dt>Test entries</dt><dd>${number(data.entries)}</dd></div>
+    <div><dt>Benchmarks</dt><dd>${Object.keys(data.panels).length}</dd></div>
+    <div><dt>Policies scored</dt><dd>${Object.keys(data.models).length} / ${data.roster.length}</dd></div>`;
+  el("state").textContent = data.status;
+  el("stamp").textContent = (live ? "Live · " : "Snapshot · ") + data.updated;
+  el("release").textContent = data.release + " · " + data.digest;
+  el("pairs").innerHTML = data.comparisons.map(p => `<tr><th scope="row">${esc(p.baseline)} → ${esc(p.candidate)}</th>
+    <td class="num">${points(p.delta)}</td><td class="num">[${p.calibration_ci95.map(points).join(", ")}]</td><td>${esc(p.verdict)}</td></tr>`).join("")
+    || '<tr><td colspan="4" class="empty">Paired comparisons appear as full runs finish.</td></tr>';
+  render();
+}
+for (const id of controls) el(id).addEventListener(id === "query" ? "input" : "change", () => {
+  if (!data) return;
+  if (id === "mode") modeOptions();
+  render();
+});
+function rerenderAndFocus(id, selector) {
+  render();
+  el(id).querySelector(selector)?.focus();
+}
+el("suites").addEventListener("click", event => {
+  const button = event.target.closest("[data-suite]");
+  if (button) {
+    suite = button.dataset.suite;
+    if (suite && !data.cells.some(row => row.mode === val("mode") && row.suite === suite)) {
+      el("mode").value = data.cells.find(row => row.suite === suite).mode;
+      modeOptions();
+    }
+    for (const id of ["panel","generator"]) el(id).value = "";
+    rerenderAndFocus("suites", `[data-suite="${suite}"]`);
+  }
+});
+el("head").addEventListener("click", event => {
+  const button = event.target.closest("[data-sort]");
+  if (button) {
+    const key = button.dataset.sort;
+    sort = {key, direction: sort.key === key ? -sort.direction : ["name","far","status"].includes(key) ? 1 : -1};
+    rerenderAndFocus("head", `[data-sort="${key}"]`);
+  }
+});
+el("models").addEventListener("click", event => {
+  const name = event.target.closest("[data-model]")?.dataset.model;
+  if (name) {
+    if (openModels.has(name)) openModels.delete(name);
+    else openModels.add(name);
+    render();
+    [...el("models").querySelectorAll("[data-model]")].find(b => b.dataset.model === name)?.focus();
+  }
+});
+el("columns").addEventListener("change", event => {
+  const key = event.target.value;
+  if (event.target.checked) chosenColumns.add(key);
+  else chosenColumns.delete(key);
+  rerenderAndFocus("columns", `[value="${key}"]`);
+});
+el("catalog").addEventListener("click", event => {
+  const key = event.target.closest("[data-case]")?.dataset.case;
+  const row = selectedCells().find(item => item.id === key);
+  if (row) {
+    el("panel").value = row.panel;
+    el("generator").value = row.generator;
+    render();
+    el("generator").focus();
+  }
+});
+el("benchmark-cards").addEventListener("click", event => {
+  const panel = event.target.closest("[data-panel]")?.dataset.panel;
+  if (!panel) return;
+  const available = data.cells.filter(row => row.panel === panel);
+  if (!available.some(row => row.mode === val("mode"))) {
+    el("mode").value = available[0].mode;
+    modeOptions();
+  }
+  for (const id of ["generator","difficulty","benchmarkYear","generatorYear"]) el(id).value = "";
+  suite = "";
+  el("panel").value = panel;
+  render();
+  el("board-title").focus();
+});
+el("reset").addEventListener("click", () => {
+  for (const id of ["query","panel","generator","difficulty","benchmarkYear","generatorYear"]) el(id).value = "";
+  suite = "";
+  sort = {key:"budget",direction:-1};
+  render();
+});
+async function refresh() {
+  try {
+    const result = await fetch("/data", {cache:"no-store"});
+    if (!result.ok) throw Error("Could not load results");
+    const incoming = await result.json();
+    const timestamp = `${incoming.updated} ${incoming.status} ${Object.keys(incoming.models).length}`;
+    if (timestamp !== loadedTimestamp) {
+      update(incoming);
+      loadedTimestamp = timestamp;
+    }
+  } catch {
+    el("stamp").textContent = "Live refresh unavailable";
+    if (!data) el("state").textContent = "Start the HoSTBench server or open a generated snapshot";
+  }
+}
+const snapshot = JSON.parse(el("snapshot").textContent);
+if (snapshot.roster) {
+  live = false;
+  update(snapshot);
+} else {
+  refresh();
+  if (live) setInterval(refresh, 30000);
+}
+</script>
+</body>
+</html>

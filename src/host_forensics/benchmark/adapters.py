@@ -1,0 +1,208 @@
+"""Fixed recording-level scoring contract. Adapters see media, never benchmark labels."""
+from dataclasses import is_dataclass
+import math
+
+import numpy as np
+import torch
+
+from host_forensics import config
+from host_forensics.models.host_model import HoSTForensicsModel
+
+from .policy import decide
+
+
+def starts(length):
+    end = max(0., length - 4.)
+    return [*np.arange(0., end, 2.).tolist(), end]
+
+
+def suppress(proposals, limit=5):
+    kept = []
+    for logit, a, b, peak in sorted(proposals, reverse=True):
+        if any(max(0., min(b, x["end"]) - max(a, x["start"])) >
+               .5 * (max(b, x["end"]) - min(a, x["start"])) for x in kept):
+            continue
+        kept.append(dict(start=round(a, 3), end=round(b, 3), peak=round(peak, 3),
+                         event_logit=round(logit, 4)))
+        if len(kept) == limit:
+            break
+    return kept
+
+
+class Detector:
+    @torch.inference_mode()
+    def score(self, path, length, mode):
+        scores = [None, None]
+        events = [[], []]
+        covered = valid = 0
+        windows = starts(length)
+        for start in windows:
+            values, proposals, coverage = self.window(str(path), start, length, mode)
+            for i, s in enumerate(values):
+                if s is None:
+                    continue
+                if not math.isfinite(s):
+                    raise ValueError(f"Invalid window score at {start}")
+                scores[i] = s if scores[i] is None else max(scores[i], s)
+                events[i].extend(proposals[i])
+            if coverage:
+                covered += coverage[0]
+                valid += coverage[1]
+        if scores[0] is None or (mode == "av" and scores[1] is None):
+            raise ValueError(f"Missing required track in {path}")
+        return dict(scores=scores, proposals=[suppress(p) for p in events], windows=len(windows),
+                    mouth_tracking_coverage=covered / valid if valid else None)
+
+    def predict(self, path, mode="auto", policies=None):
+        from host_forensics.data.v5 import duration
+        length = duration(str(path))
+        raw = self.score(path, round(length, 6), mode)
+        key = "av" if raw["scores"][1] is not None else "visual"
+        choice = decide(raw["scores"], policies[key] if policies else self.policy)
+        tracks = {}
+        for i, name in enumerate(("visual", "audio")):
+            flag = choice["flags"][i]
+            tracks[name] = None if choice["z"][i] is None else dict(
+                flagged=flag, standardized_score=choice["z"][i], margin=choice["track_margins"][i],
+                evidence_seconds=raw["proposals"][i] if flag else [])
+        return dict(duration_seconds=length, flagged=choice["flagged"], margin_threshold=choice["threshold"],
+                    joint_margin=choice["joint"],
+                    tracks=tracks, mouth_tracking_coverage=raw["mouth_tracking_coverage"],
+                    checkpoint_step=self.step)
+
+
+class V5(Detector):
+    audio = True
+
+    def __init__(self, saved, device):
+        from host_forensics.models.v5 import HoSTV5, ENCODERS
+        cfg = saved["config"]
+        if cfg.get("version") not in ("5.1", "5.2") or cfg.get("encoders") != ENCODERS:
+            raise ValueError("This adapter requires v5.1/5.2 and its pinned encoders. Export other versions separately.")
+        self.step = saved["step"]
+        self.policy = saved["calibration"]
+        self.device = device
+        self.model = HoSTV5(cfg["width"], cfg["mode"], not cfg["no_mouth"],
+                            lora_rank=cfg.get("lora_rank", 0), dual_host=cfg.get("dual_host", False))
+        self.model.load_trainable_state_dict(saved["model"])
+        self.model.to(device).eval()
+        torch.backends.mha.set_fastpath_enabled(False)
+
+    def inputs(self, path, start):
+        from host_forensics.data.v5 import View, sample
+        return sample(View(path, -1, -1), start)
+
+    def window(self, path, start, length, mode):
+        item = self.inputs(path, start)
+        if mode == "visual":
+            item["amask"].fill(False)
+            item["audio"].fill(0)
+        batch = {k: torch.from_numpy(v).unsqueeze(0).to(self.device) for k, v in item.items()}
+        out = self.model(batch)  # Match FP32 single-recording inference.
+        values, events = [None, None], [[], []]
+        for k, present in enumerate(out["valid"][0].any(-1).tolist()):
+            if not present:
+                continue
+            values[k] = out["score"][0, k].item()
+            logits = out["logits"][0, k].float().cpu().numpy()
+            valid = out["valid"][0, k].cpu().numpy()
+            offsets = out["bounds"][0, k].float().cpu().numpy()
+            for i in np.argsort(-logits)[:12]:
+                t = start + (int(i) + .5) / 20
+                if valid[i] and t < length:
+                    lo, hi = offsets[i].tolist()
+                    a, b = max(start, t - lo), min(start + 4, length, t + hi)
+                    if b > a:
+                        events[k].append((float(logits[i]), a, b, t))
+        return values, events, (int(item["visible"].sum()), int(item["valid"].sum()))
+
+
+class V50(V5):
+    def __init__(self, saved, device):
+        from . import v50
+        cfg = saved["config"]
+        if cfg.get("code_sha256") != v50.CODE or cfg.get("encoders") != v50.ENCODERS:
+            raise ValueError("Unknown v5.0 implementation or encoder revision")
+        self.step = saved["step"]
+        self.policy = saved["calibration"]
+        self.device = device
+        self.model = v50.HoSTV5(cfg["width"], cfg["mode"], not cfg["no_mouth"])
+        expected = {k for k in self.model.state_dict() if not k.startswith("frozen.")}
+        if saved["model"].keys() != expected:
+            raise ValueError("Unexpected v5.0 trainable state")
+        self.model.load_state_dict(saved["model"], strict=False)
+        self.model.to(device).eval()
+        torch.backends.mha.set_fastpath_enabled(False)
+
+    def inputs(self, path, start):
+        from .v50 import inputs
+        return inputs(path, start)
+
+
+class SilentPrior(torch.nn.Module):
+    """Original no-KP and visual-only LAV-DF ablation from run_lavdf_av_benchmark."""
+
+    def __init__(self, verifier):
+        super().__init__()
+        self.silent_prior = verifier.silent_prior
+        self.norm = verifier.norm
+
+    def forward(self, visual_tokens, anchor_probs, audio_tokens, has_audio):
+        b, t = visual_tokens.shape[:2]
+        return self.norm(self.silent_prior.expand(b, t, -1).to(dtype=visual_tokens.dtype))
+
+
+class Legacy(Detector):
+    """HoST-MoE checkpoint with embedded configuration, using CLI center-crop inputs."""
+    step = None
+
+    def __init__(self, saved, device):
+        from host_forensics.data.video_io import extract_video_and_audio_ffmpeg
+        self.decode = extract_video_and_audio_ffmpeg
+        self.cfg = saved["config"]
+        self.device = device
+        self.audio = bool(self.cfg.backbone.audio_name)
+        state = saved["model_state_dict"]
+        # Before Dual-Host-Norm the non-strict branch used FiLM. Pickled
+        # dataclasses would otherwise inherit the newer True class default.
+        if "dual_host_norm" not in vars(self.cfg.shdc):
+            self.cfg.shdc.dual_host_norm = False
+        self.model = HoSTForensicsModel(self.cfg)
+        if {k for k in state if k.startswith("kp_verifier.")} == {
+            "kp_verifier.silent_prior", "kp_verifier.norm.weight", "kp_verifier.norm.bias"
+        }:
+            self.model.kp_verifier = SilentPrior(self.model.kp_verifier)
+        self.model.load_state_dict(state, strict=True)
+        c = self.model.calibrator
+        if not bool(c.is_calibrated):
+            raise ValueError("Expected calibrated legacy checkpoint")
+        self.policy = dict(center=[float(c.visual_thresh), float(c.audio_thresh)],
+                           spread=[float(c.visual_scale), float(c.audio_scale)], visual=0., av=0.)
+        self.model.to(device).eval()
+
+    def window(self, path, start, length, mode):
+        x = self.decode(path, self.cfg.train.num_frames, self.cfg.backbone.img_size,
+                        self.cfg.backbone.sample_rate, max_duration_sec=4., start_sec=start)
+        present = mode != "visual" and self.audio and x["has_audio"]
+        audio = x["audio"][None].to(self.device) if present else None
+        with self.model._inference_amp_context(self.device):
+            out = self.model(x["video"][None].to(self.device), audio=audio, duration_sec=x["duration_sec"])
+        scores = [out.visual_track_logit.item(), out.audio_track_logit.item() if present else None]
+        events = [[], []]
+        for k, pyramid in enumerate((out.visual_pyramid, out.audio_pyramid)):
+            if pyramid is not None and scores[k] is not None:
+                for p in pyramid["proposals"][0]:
+                    a, b = max(start, start + p.start_sec), min(length, start + p.end_sec)
+                    if b > a:
+                        events[k].append((float(p.score), float(a), float(b), float((a+b)/2)))
+        return scores, events, None
+
+
+def load_model(path, device):
+    with torch.serialization.safe_globals([c for c in vars(config).values() if is_dataclass(c)]):
+        saved = torch.load(path, map_location="cpu", weights_only=True)
+    if isinstance(saved.get("config"), config.HoSTConfig):
+        cls = Legacy
+    else:
+        cls = V5 if "version" in saved["config"] else V50
+    return cls(saved, torch.device(device))

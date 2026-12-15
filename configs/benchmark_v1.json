@@ -1,0 +1,52 @@
+{
+  "version": "host-global-v1",
+  "seed": 17,
+  "roots": {
+    "ff": "~/.cache/huggingface/hub/datasets--gonnerthetooner--FaceForensics/snapshots/f2980e9a2f43320503ab2a1ac1b65613621879c5/faceforensics_c23/FaceForensics++_C23",
+    "deep": "~/.cache/huggingface/hub/datasets--gonnerthetooner--deepfake_video_data/snapshots/b19490121c88f09fd676702b57d0cda5868b4177",
+    "df40": "/tmp/df40_zeroshot_eval/raw_mp4",
+    "thb": "~/.cache/huggingface/hub/datasets--luchaoqi--TalkingHeadBench/snapshots/cd5f4672a13c61efe0df6aa79c61bbc9602ff625/fake",
+    "lav": "/tmp/lavdf_xl_raw",
+    "stress": "/tmp/stress_2025_benchmark",
+    "lip": "/tmp/lipsync_a_latentsync_eval",
+    "controls": "data/v5"
+  },
+  "lav_meta": "~/.cache/huggingface/hub/datasets--HasiniSachintha--lav-df-ds/snapshots/c876b4ba1f9254260a350043b09e4a881f7dd566/metadata.min.json",
+  "controls_manifest": "checkpoints/v5_1/flagship/manifest.json",
+  "generators": {
+    "ff": [
+      "Deepfakes",
+      "Face2Face",
+      "FaceSwap",
+      "NeuralTextures"
+    ],
+    "df40": [
+      "BlendFace",
+      "DeepFaceLab",
+      "FSGAN",
+      "FaceDancer",
+      "HeyGen",
+      "HyperReenact",
+      "InSwapper",
+      "MCNet",
+      "MobileSwap",
+      "OneShot",
+      "SadTalker",
+      "SimSwap",
+      "TPSM",
+      "UniFace"
+    ],
+    "thb": [
+      "AniPortraitAudio",
+      "AniPortraitVideo",
+      "EmoPortrait",
+      "Hallo",
+      "Hallo2",
+      "LivePortrait"
+    ]
+  },
+  "digests": {
+    "smoke": "90e7bd40f13cce70c6c56456745f54219de4fc039b2366fb4c7e864b754d3755",
+    "full": "06e0a181307b08c492870bd43b8c0524ae8b635608fc3f44a1d0915f5cb56e8d"
+  }
+}

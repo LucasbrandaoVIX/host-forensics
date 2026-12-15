@@ -12,7 +12,7 @@
 
 **One unified open-source model that detects, attributes, and localizes AI manipulations inside real camera-captured videos — in `240–318 ms/clip`.**
 
-[Paper PDF](paper/main.pdf) • [Architecture](#-how-it-works) • [Results by Difficulty](#-verified-rtx-5090-results) • [Web Demo](#-interactive-forensic-web-demo) • [Quickstart](#-quickstart)
+[Paper PDF](paper/main.pdf) • [Architecture](#-how-it-works) • [HoST v5.1](#-host-v51) • [Global Benchmark v1](#-global-benchmark-suite-v1-hostbench) • [Results by Difficulty](#-verified-rtx-5090-results) • [Quickstart](#-quickstart)
 
 </div>
 
@@ -136,6 +136,73 @@ Inspect **40 Real × Manipulated pairs (80 clips)** side by side across **8 benc
 
 ---
 
+## 🧪 HoST v5.1
+
+**HoST v5.1** is the v5 audiovisual architecture focused on detecting localized AI manipulations in recorded real footage (face swaps, lip/expression edits, and synthetic or converted speech) while preserving untouched host context.
+
+### What Changed in v5.1
+
+- **Frozen 4-layer foundation encoders:** Extracts multi-layer taps `(6, 12, 18, 24)` from frozen **DINOv3-Large** (visual context) and **WavLM-Large** (speech) with separate visual and audio detection heads and temporal localization outputs.
+- **Aspect-preserving HD decoding & 20 Hz SRM mouth branch:** Replaces square `256×256` squashing with aspect-preserving decoding (long side `≤ 512 px`), native-resolution `112×112` mouth crops, 3-kernel zero-DC SRM high-pass filters, and a `20 Hz` mouth timeline to remove the `24 vs 25 fps` TalkLip duplicate-frame shortcut.
+- **Anti-shortcut training & balanced temporal supervision:** Adds paired duration-matching, codec/frame-rate jitter, explicit `has_valid` masks for missing audio, and LAV-DF-only dense negative frame targets.
+- **Unified verified-only calibration:** Fixes the calibration/inference mismatch identified in the [v5.1 audit](docs/v5_1_results_audit.md) by excluding unverified audio labels (`audio=-1`) from calibration and sharing a single `decide_tracks` decision path across single-video inference (`scripts/predict_v5.py`) and benchmark evaluation (`src/host_forensics/benchmark/policy.py`).
+
+### Verified v5.1 Results & Audit Caveats
+
+Flagship checkpoint: `checkpoints/v5_1/flagship/` (`seed=17`, `10,000` steps × `32` clips/step; `best.pt` selected at step `7,000`).
+
+| Evaluation | Metric | Result | Notes |
+| :--- | :--- | :---: | :--- |
+| **Development (4 methods shared with v5.0)** | Macro visual recall @ 5% dev FAR | **`90.17%`** | vs `76.45%` in v5.0 `paired_17` (MOZAIC `96.88%`, InSwapper `91.38%`, LivePortrait `72.41%`, TalkLip `100%`; twice the clip views) |
+| **Development (all 5 methods)** | Visual recall / Visual AUROC / Audio recall | **`89.28%` / `98.15%` / `100%`** | Includes LAV-DF dev (`85.71%`); cross-track visual bleed `2.27%` |
+| **Global Benchmark v1 (9 panels, 2,670 entries)** | Common 5% FAR visual recall / AUROC | **`55.06%` / `73.11%`** | Native visual recall `51.18%`; worst panel FAR `55.00%` (common) / `47.50%` (native) |
+| ↳ `LAV-DF` (in-domain test subset) | Visual AUROC / AV-mAP (IoU 0.30–0.70) | **`98.77%` / `89.50%`** | Native exact AV attribution `92.44%` (`92.00%` FR visual hit, `6.67%` FAR) |
+| ↳ `DF40-14` / `FaceShifter` / `LipSync-A` | Common visual AUROC | **`87.60%` / `82.61%` / `80.81%`** | LipSync-A LatentSync `0.00%` FAR, `26.67%` recall at common cutoff |
+| ↳ `Stress-25` (localized LatentSync + F5-TTS) | Common visual AUROC / AV-mAP | **`52.96%` / `14.91%`** | Localized LatentSync detection remains unresolved |
+
+**Documented limitations ([full audit](docs/v5_1_results_audit.md)):**
+- Cross-domain genuine false-alarm rates exceed the 5% target on several external visual panels (`51.25%` Celeb-DF v2, `55.00%` Google DFD, `13.75%` FF++/DF40/FaceShifter/THB under common calibration).
+- Localized LatentSync edits (`~1 s` in `stress25`) remain near chance (`52.96%` visual AUROC).
+- Matched multi-seed architectural ablations (paired vs. free gate) have not yet been run for v5.1.
+
+### Run v5.1 Single-Video Inference
+
+```bash
+PYTHONPATH=data/v5/runtime:src HF_HUB_OFFLINE=1 .venv/bin/python scripts/predict_v5.py \
+  --checkpoint checkpoints/v5_1/flagship/calibrated.pt \
+  --video suspicious_clip.mp4
+```
+
+See the [v5.1 execution record](docs/v5_training.md), [v5.1 audit report](docs/v5_1_results_audit.md), and [v5 research plan](docs/v5_research_plan.md) for full details.
+
+---
+
+## 📏 Global Benchmark Suite v1 (HoSTBench)
+
+Use **[HoSTBench / Global Benchmark Suite v1](docs/global_benchmark.md)** (`configs/benchmark_v1.json`, `scripts/global_benchmark.py`) for reproducible cross-version comparisons across all HoST generations (`v1`–`v5.x`).
+
+- **Locked test inventory:** **2,670 test entries from 2,430 distinct files** across **9 benchmarks** (`ffpp_c23`, `faceshifter`, `celebdf_v2`, `google_dfd`, `df40_14`, `thb_6`, `lipsync_a`, `stress25`, `lavdf`), plus **150 independent genuine controls** (`50` normalization + `100` calibration) with verified SHA-256 file hashes.
+- **Two complementary policies:** Reports both **Native** (each checkpoint's own saved calibration and inference rule) and **Common 5% FAR** (fitted identically on the same 150 genuine controls) so detection gains are separated from calibration changes.
+- **Shared evaluation & inference decisions:** Single-video prediction and full benchmark scoring share the same window aggregation and decision code (`src/host_forensics/benchmark/policy.py`), with generator- and panel-balanced macro recall, worst-domain FAR tracking, 4-way AV attribution, temporal mAP, and paired bootstrap 95% confidence intervals.
+
+```bash
+# Verify a frozen benchmark lock
+PYTHONPATH=data/v5/runtime:src HF_HUB_OFFLINE=1 .venv/bin/python scripts/global_benchmark.py \
+  verify --lock eval_results/global_v1/full.json
+
+# Score a checkpoint and compare runs
+PYTHONPATH=data/v5/runtime:src HF_HUB_OFFLINE=1 .venv/bin/python scripts/global_benchmark.py \
+  run --lock eval_results/global_v1/full.json --name v5.1 \
+  --checkpoint checkpoints/v5_1/flagship/calibrated.pt \
+  --cache eval_results/global_v1/cache --out eval_results/global_v1/v51.full.json
+
+# Open the interactive HoSTBench leaderboard UI (or export a standalone HTML snapshot)
+python3 scripts/hostbench.py --serve
+python3 scripts/hostbench.py
+```
+
+See [docs/global_benchmark.md](docs/global_benchmark.md) for the full runbook and [docs/hostbench_icml_goal.md](docs/hostbench_icml_goal.md) for the target research scorecard. The historical experiment scripts below use earlier dataset-specific protocols and remain available for replication.
+
 ## ⚡ Quickstart
 
 ### 1. Install
@@ -198,17 +265,18 @@ python scripts/prepare_diff_sbv_data.py
 ```text
 HostForensics/
 ├── src/host_forensics/
-│   ├── models/        # mn_stem.py · backbones.py · tri_stmoe.py · shdc.py · heads.py · host_model.py
-│   ├── data/          # video_io.py · transforms.py · datasets.py
+│   ├── models/        # mn_stem.py · backbones.py · tri_stmoe.py · shdc.py · heads.py · host_model.py · v5.py · sbv_v5.py
+│   ├── data/          # video_io.py · transforms.py · datasets.py · v5.py
+│   ├── benchmark/     # Global Benchmark Suite v1 (suite.py · runner.py · policy.py · report.py · adapters.py · history.py · v50.py)
 │   ├── losses/        # forensic_losses.py (BCE, Polarization, Host-Align, DIoU, Mask)
 │   ├── metrics/       # evaluation.py (AUROC, EER, Cross-AUC, MID-FFD, AV-mAP, J&F)
 │   └── engine/        # trainer.py (2-stage BF16 single/DDP trainer + conformal calibration)
-├── scripts/           # Full-scale FF++, DINOv3, LAV-DF, DF40-14, THB-6, 2025 Stress-Test, Diff-SBV, XL
-├── demo/              # Zero-dependency Forensic Web Explorer (server.py + static/index.html)
-├── configs/           # RTX 5090, DINOv3, pilot, and CI YAML configs
+├── scripts/           # v5 training/inference · global_benchmark.py · hostbench.py · historical FF++/LAV-DF/DF40/THB/Stress scripts
+├── demo/              # Forensic Web Explorer (server.py) & HoSTBench dashboard (demo/hostbench/)
+├── configs/           # v5.1/v5.2, Global Benchmark v1, HoSTBench, RTX 5090, DINOv3, and CI configs
 ├── paper/             # main.tex · main.pdf · references.bib · tables/ · figures/
-├── docs/              # Literature matrix · math spec · full empirical verification log
-└── tests/             # 15 unit & end-to-end tests (`pytest`)
+├── docs/              # v5.1 record & audit · Global Benchmark v1 spec · literature matrix · math spec
+└── tests/             # Unit, v5.1, and Global Benchmark v1 tests (`pytest`)
 ```
 
 </details>

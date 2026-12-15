@@ -1,0 +1,132 @@
+#!/usr/bin/env python3
+"""Build or serve HoSTBench from the frozen lock and the history queue's reports."""
+import argparse
+from collections import Counter
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+from pathlib import Path
+import statistics
+from urllib.parse import urlsplit
+
+
+ROOT = Path(__file__).resolve().parents[1]
+HISTORY = ROOT / "eval_results/global_v1/history"
+PAGE = ROOT / "demo/hostbench/index.html"
+
+
+def read(path):
+    return json.loads(path.read_text())
+
+
+def inventory(lock, catalog):
+    cells = []
+    for mode in ("visual", "av"):
+        positives, negatives = Counter(), Counter()
+        for row in lock["rows"]:
+            if row["split"] != "test":
+                continue
+            audio = row["audio"]
+            if (mode == "visual" and audio == 1) or (mode == "av" and audio is None):
+                continue
+            if row["visual"] or audio == 1:
+                positives[row["panel"], row["generator"], row["visual"], audio] += 1
+            else:
+                negatives[row["panel"]] += 1
+        seen = set()
+        for (panel, generator, visual, audio), count in sorted(positives.items()):
+            if (panel, generator) in seen:
+                raise ValueError(f"Multiple manipulation types in {panel}/{generator}")
+            seen.add((panel, generator))
+            spec = catalog["panels"][panel]["generators"][generator]
+            track = ("FF" if audio else "FR") if visual else "RF"
+            cells.append(dict(id=f"{panel}/{generator}", mode=mode, panel=panel, generator=generator,
+                              track=track, positive=count, negative=negatives[panel], **spec))
+    return cells
+
+
+def payload(lock, catalog, roster, report, status):
+    if report.get("suite") != lock["digest"] or status.get("suite") != lock["digest"]:
+        raise ValueError("Report and queue must match the frozen suite")
+    if report.get("profile") != "full":
+        raise ValueError("A full benchmark report is required")
+    models = report["models"]
+    cells = inventory(lock, catalog)
+    for row in cells:
+        refs = catalog["references"][row["mode"]]
+        difficulty = []
+        for name in refs:
+            cell = (models.get(name, {}).get("results", {}).get("common", {}).get(row["mode"], {})
+                    .get("panels", {}).get(row["panel"], {}).get("by_generator", {}).get(row["generator"]))
+            if cell is not None:
+                difficulty.append(cell["auroc"])
+        median = statistics.median(difficulty) if len(difficulty) == len(refs) else None
+        row["referenceAuc"] = median
+        row["difficulty"] = ("unrated" if median is None else "hard" if median < .75 else
+                             "medium" if median < .9 else "easy")
+    test = [r for r in lock["rows"] if r["split"] == "test"]
+    return dict(cells=cells, suites=catalog["suites"], panels=catalog["panels"],
+                references=catalog["references"], release=lock["version"], digest=lock["digest"],
+                entries=len(test), unique=len({r["sha256"] for r in test}),
+                roster=list(roster["models"]), aliases=roster["aliases"],
+                models={name: {"results": m["results"], "audio": m["audio"], "step": m.get("step")}
+                        for name, m in models.items()},
+                comparisons=report.get("comparisons", []),
+                status=status["state"], updated=status["updated"], jobs=status["jobs"])
+
+
+def get_data():
+    return payload(read(HISTORY.parent / "full.json"), read(ROOT / "configs/hostbench.json"),
+                   read(ROOT / "configs/benchmark_history.json"), read(HISTORY / "report.json"),
+                   read(HISTORY / "status.json"))
+
+
+def json_text(data):
+    # Prevent JSON strings from closing the script element in an offline snapshot.
+    return json.dumps(data, allow_nan=False).replace("<", "\\u003c")
+
+
+def write_page(path):
+    page = PAGE.read_text().replace('id="snapshot" type="application/json">{}</script>',
+                                    'id="snapshot" type="application/json">' + json_text(get_data()) + "</script>")
+    pending = path.with_suffix(".writing")
+    pending.write_text(page)
+    pending.replace(path)
+
+
+class Handler(BaseHTTPRequestHandler):
+    def respond(self, body, mime, status=200):
+        self.send_response(status)
+        self.send_header("Content-Type", mime + "; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        route = urlsplit(self.path).path
+        if route in ("/", "/index.html"):
+            self.respond(PAGE.read_bytes(), "text/html")
+        elif route == "/data":
+            try:
+                data = json_text(get_data()).encode()
+            except (OSError, ValueError, KeyError) as error:
+                self.respond(json_text({"error": str(error)}).encode(), "application/json", 503)
+                return
+            self.respond(data, "application/json")
+        else:
+            self.send_error(404)
+
+
+if __name__ == "__main__":
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("--serve", action="store_true", help="Serve live results on localhost")
+    cli.add_argument("--port", type=int, default=8766)
+    cli.add_argument("--out", type=Path, default=HISTORY / "hostbench.html")
+    args = cli.parse_args()
+    if args.serve:
+        with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
+            print(f"HoSTBench at http://127.0.0.1:{args.port}/", flush=True)
+            server.serve_forever()
+    else:
+        write_page(args.out)
+        print(args.out)

@@ -778,6 +778,81 @@
       }
     }
   },
-  "audio_visual": {},
+  "audio_visual": {
+    "v4_av_clip336_stopgrad": {
+      "label": "HoST-MoE v4 Track 3 AV (CLIP-336 + WavLM-L + StopGrad Anti-Bleed KP-Verify, 14.5k Clips)",
+      "lavdf_hq": {
+        "num_clips": 800,
+        "overall_auroc": 99.99,
+        "eer": 0.5,
+        "mid_acc": 99.25,
+        "mid_f1": 99.5,
+        "realized_far": 3.0,
+        "attribution_acc": 97.88,
+        "visual_track_auroc": 99.99,
+        "audio_track_auroc": 99.88,
+        "auroc_fr_vs_rr": 99.98,
+        "auroc_rf_vs_rr": 100.0,
+        "auroc_ff_vs_rr": 100.0,
+        "cross_track_bleed_v_on_rf": 2.0,
+        "cross_track_bleed_a_on_fr": 3.5,
+        "tfl": {
+          "v_map": 12.53,
+          "a_map": 45.26,
+          "av_map": 28.89,
+          "v_event_iou": 69.47,
+          "a_event_iou": 83.29
+        }
+      },
+      "lavdf_deg": {
+        "num_clips": 800,
+        "overall_auroc": 100.0,
+        "eer": 0.42,
+        "mid_acc": 99.12,
+        "mid_f1": 99.42,
+        "realized_far": 3.5,
+        "attribution_acc": 97.38,
+        "visual_track_auroc": 100.0,
+        "audio_track_auroc": 99.75,
+        "auroc_fr_vs_rr": 99.98,
+        "auroc_rf_vs_rr": 100.0,
+        "auroc_ff_vs_rr": 100.0,
+        "cross_track_bleed_v_on_rf": 0.5,
+        "cross_track_bleed_a_on_fr": 6.5,
+        "tfl": {
+          "v_map": 12.74,
+          "a_map": 46.02,
+          "av_map": 29.38,
+          "v_event_iou": 68.72,
+          "a_event_iou": 82.93
+        }
+      },
+      "lavdf_hq_deg_cross_auc": 99.3,
+      "lavdf_hq_deg_w1": 0.69,
+      "stress25_av": {
+        "num_clips": 100,
+        "overall_auroc": 79.33,
+        "eer": 28.67,
+        "mid_acc": 71.0,
+        "mid_f1": 77.52,
+        "realized_far": 16.0,
+        "attribution_acc": 44.0,
+        "visual_track_auroc": 57.36,
+        "audio_track_auroc": 95.2,
+        "auroc_fr_vs_rr": 58.8,
+        "auroc_rf_vs_rr": 88.32,
+        "auroc_ff_vs_rr": 90.88,
+        "cross_track_bleed_v_on_rf": 64.0,
+        "cross_track_bleed_a_on_fr": 4.0,
+        "tfl": {
+          "v_map": 9.59,
+          "a_map": 49.55,
+          "av_map": 29.57,
+          "v_event_iou": 58.17,
+          "a_event_iou": 67.18
+        }
+      }
+    }
+  },
   "meta": {}
 }
