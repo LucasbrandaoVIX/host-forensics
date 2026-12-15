@@ -1,0 +1,51 @@
+{
+  "models": {
+    "v1-clip": "ffpp_sota/host_moe_full",
+    "v1-no-shdc": "ffpp_sota/host_moe_no_shdc",
+    "v2-clip-strict": "ffpp_sota_v2/host_moe_v2_strict_shdc",
+    "v2-clip": "ffpp_sota_v2/host_moe_v2_dual_norm",
+    "v2-no-shdc": "ffpp_sota_v2/host_moe_no_shdc",
+    "v2-dino-strict": "ffpp_dinov3/host_moe_v2_strict_shdc",
+    "v2-dino": "ffpp_dinov3/host_moe_v2_dual_norm",
+    "lav-standin": "lavdf_av_track3/host_av_full",
+    "lav-visual": "lavdf_av_track3_hf/host_visual_only",
+    "lav-no-kp": "lavdf_av_track3_hf/host_av_no_kp",
+    "lav-av": "lavdf_av_track3_hf/host_av_full",
+    "v3-clip": "diff_sbv_v3/host_moe_v3_clip",
+    "v3-dino": "diff_sbv_v3/host_moe_v3_dinov3",
+    "v3-av": "diff_sbv_v3/host_av_v2_diff_vocos",
+    "xl-siglip": "host_xl/host_xl_siglip384",
+    "xl-av": "host_xl/host_xl_av_clip336",
+    "v4-clip": "v4_sota/v4_zs_clip336",
+    "v4-dino": "v4_sota/v4_zs_dinov3_384",
+    "v4-av": "v4_sota/v4_av_clip336_stopgrad",
+    "v5.0-free": "v5/free_17/calibrated.pt",
+    "v5.0": "v5/paired_17/calibrated.pt",
+    "v5.1": "v5_1/flagship/calibrated.pt",
+    "v5.1-best-calnorm": "v5_1/flagship/calibrated_best_calnorm.pt",
+    "v5.1-last": "v5_1/flagship/calibrated_last_unified.pt",
+    "v5.1-last-calnorm": "v5_1/flagship/calibrated_last_calnorm.pt",
+    "v5.2": "v5_2/flagship/calibrated.pt"
+  },
+  "aliases": {"v5.1-best-calnorm": "v5.1", "v5.1-last-calnorm": "v5.1-last"},
+  "groups": [
+    ["v5.1"], ["v5.2"], ["v5.1-last"], ["v5.0"],
+    ["v4-av", "xl-av"], ["v4-clip"], ["v4-dino", "xl-siglip"],
+    ["v1-clip", "v2-clip", "v2-clip-strict", "v3-clip", "v1-no-shdc", "v2-no-shdc"],
+    ["v2-dino-strict", "v2-dino", "v3-dino"],
+    ["lav-av", "v3-av", "lav-no-kp", "lav-visual", "lav-standin"],
+    ["v5.0-free"]
+  ],
+  "comparisons": [
+    ["v5.1", "v5.2"], ["v5.1-last", "v5.2"], ["v5.1", "v5.1-last"],
+    ["v5.0", "v5.1"], ["v5.0-free", "v5.0"], ["v4-av", "v5.0"],
+    ["v4-av", "v5.1"], ["v4-av", "v5.2"],
+    ["v1-clip", "v2-clip-strict"], ["v1-clip", "v2-clip"], ["v2-clip", "v3-clip"],
+    ["v3-clip", "v4-clip"], ["v2-dino", "v3-dino"], ["v3-dino", "v4-dino"],
+    ["lav-av", "v3-av"], ["v3-av", "xl-av"], ["xl-av", "v4-av"],
+    ["v1-no-shdc", "v1-clip"], ["v2-no-shdc", "v2-clip"],
+    ["v2-clip-strict", "v2-clip"], ["v2-dino-strict", "v2-dino"],
+    ["lav-standin", "lav-av"], ["lav-no-kp", "lav-av"], ["lav-visual", "lav-av"],
+    ["xl-siglip", "v4-dino"]
+  ]
+}

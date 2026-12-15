@@ -1,0 +1,16 @@
+{
+  "version": "5.1",
+  "run_name": "flagship",
+  "out_dir": "checkpoints/v5_1/flagship",
+  "paired_steps": 3000,
+  "local_steps": 7000,
+  "groups": 16,
+  "workers": 16,
+  "vision_chunk": 256,
+  "width": 256,
+  "mode": "paired",
+  "lr": 0.0003,
+  "ranking": 0.25,
+  "pol_weight": 0.15,
+  "seed": 17
+}

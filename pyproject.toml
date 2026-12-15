@@ -30,6 +30,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+benchmark = ["av>=18", "pyarrow>=20", "opencv-python-headless>=4.9", "transformers>=5"]
 hub = [
     "transformers>=4.46.0",
     "timm>=1.0.11",
