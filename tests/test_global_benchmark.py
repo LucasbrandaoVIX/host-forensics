@@ -200,7 +200,7 @@ def test_predict_uses_the_recording_policy_and_evidence(monkeypatch):
     assert not model.predict("recording", policies=common)["flagged"]
 
 
-def test_leaderboard_enforces_far_and_separates_calibration():
+def test_leaderboard_ranks_by_auroc_reports_far_softly_and_separates_calibration():
     from host_forensics.benchmark.history import build_report, render
     lock, old = fixture()
     old.update(code="frozen", environment={"device": "cuda"}, name="v5.1",
@@ -214,16 +214,125 @@ def test_leaderboard_enforces_far_and_separates_calibration():
     report = build_report(lock, exports, plan)
     p = report["comparisons"][0]
     assert p["calibration_ci95"] == [.5, .5]
-    assert p["verdict"] == "Higher recall, candidate exceeds FAR budget"
+    assert "auroc_ci95" in p
+    assert "FAR > 5%" in p["verdict"]
+    assert "exceeds FAR budget" not in p["verdict"]
     status = dict(state="finished", updated="now", jobs=dict.fromkeys(exports, "scored"))
     md = render(report, plan, status, {})
-    assert "| 1 | v5.1 |" in md and "candidate exceeds FAR budget" in md
+    assert "## Visual leaderboard (in-scope edited real video)" in md
+    assert "## Visual temporal localization (secondary task)" in md
+    assert "## Archived audiovisual reference (out of active scope)" in md
+    assert "Visual tAP (50/75/95)" in md
     new["code"] = "changed"
     with pytest.raises(ValueError, match="Mixed"):
         build_report(lock, exports, plan)
     lock["profile"] = "smoke"
     with pytest.raises(ValueError, match="full"):
         build_report(lock, {}, plan)
+
+
+def test_scope_filtering_excludes_out_of_scope_panels_and_mixed_generators():
+    from host_forensics.benchmark.history import build_report, render
+
+    rows = []
+
+    def add(panel, split, v, a, gen, intervals=None):
+        name = str(len(rows))
+        rows.append(dict(id=name, root="sample", file=name, panel=panel, split=split,
+                         source=f"{panel}_{name}", sha256=name, duration=4., visual=v, audio=a,
+                         generator=gen, intervals=intervals))
+
+    for role, n in (("norm", 3), ("cal", 20)):
+        for _ in range(n):
+            add("controls", role, 0, 0, "real")
+    # In-scope core panel: ffpp_c23 (Deepfakes)
+    add("ffpp_c23", "test", 0, None, "real")
+    add("ffpp_c23", "test", 1, None, "Deepfakes")
+    # Mixed panel: df40_14 (InSwapper = core, SadTalker = out_of_scope_synthesis)
+    add("df40_14", "test", 0, None, "real")
+    add("df40_14", "test", 1, None, "InSwapper")
+    add("df40_14", "test", 1, None, "SadTalker")
+    # Fully out-of-scope panel: thb_6 (Hallo = out_of_scope_synthesis)
+    add("thb_6", "test", 0, None, "real")
+    add("thb_6", "test", 1, None, "Hallo")
+    # Timed in-scope panel: lavdf (visual)
+    add("lavdf", "test", 0, 0, "real", intervals=[])
+    add("lavdf", "test", 1, 0, "visual", intervals=[[1.0, 2.0]])
+
+    lock = dict(rows=rows, version="example", profile="full")
+    lock["digest"] = identity(lock)
+
+    def make_export(name, oos_score):
+        exp = dict(protocol=PROTOCOL, digest=lock["digest"], name=name, audio=False, temporal=True,
+                   checkpoint=name, exposure="synthetic", code="frozen", environment={"device": "cpu"},
+                   native=dict(center=[0., 0.], spread=[1., 1.], visual=19., av=19.), predictions={})
+        for r, mode in requests(lock, False):
+            if r["split"] != "test":
+                s = float(r["id"])
+            elif r["visual"] == 0:
+                s = 0.0
+            elif r["generator"] in ("SadTalker", "Hallo"):
+                s = oos_score
+            else:
+                s = 100.0
+            ev = [dict(start=1.0, end=2.0, event_logit=2.0)] if (r["visual"] and r["intervals"]) else []
+            exp["predictions"][mode + "/" + r["sha256"]] = dict(scores=[s, None], windows=1, proposals=[ev, []])
+        return exp
+
+    # Both models are PERFECT on all core edited real videos, but differ drastically on out-of-scope I2V.
+    e1 = make_export("m1", oos_score=-50.0)
+    e2 = make_export("m2", oos_score=+100.0)
+    comp = compare(lock, [e1, e2], scope="core")
+    m1_vis = comp["models"]["m1"]["results"]["common"]["visual"]
+    m2_vis = comp["models"]["m2"]["results"]["common"]["visual"]
+    # Core macro AUROC & recall MUST ignore thb_6 and df40_14/SadTalker -> 100% for BOTH models.
+    assert m1_vis["macro_auroc"] == pytest.approx(1.0)
+    assert m1_vis["macro_recall"] == pytest.approx(1.0)
+    assert m2_vis["macro_auroc"] == pytest.approx(1.0)
+    assert m1_vis["scope_summaries"]["all"]["macro_auroc"] < 0.75
+    assert m1_vis["temporal_visual"]["mean_map_50_75_95"] == pytest.approx(1.0)
+    assert comp["paired_common_visual_auroc"]["m2"]["delta"] == pytest.approx(0.0)
+    assert comp["paired_common_visual_auroc"]["m2"]["ci95"] == [0.0, 0.0]
+
+    # Verify history build_report & render keep core scope cleanly and omit AV section for visual-only models.
+    plan = dict(models={"m1": "a", "m2": "b"}, aliases={}, comparisons=[["m1", "m2"]])
+    rep = build_report(lock, {"m1": e1, "m2": e2}, plan, scope="core")
+    assert rep["comparisons"][0]["auroc_delta"] == pytest.approx(0.0)
+    assert rep["comparisons"][0]["delta"] == pytest.approx(0.0)
+    md = render(rep, plan, dict(state="done", updated="now", jobs={"m1": "scored", "m2": "scored"}), {})
+    assert "Archived audiovisual reference" not in md
+    assert "df40_14 (core 1/2)" in md
+
+
+def test_runner_visual_only_flag_skips_av_jobs_on_av_model(tmp_path, monkeypatch):
+    from host_forensics.benchmark import runner
+
+    lock, _ = fixture()
+    cfg = dict(version="example", roots={"sample": str(tmp_path)})
+    for row in lock["rows"]:
+        path = tmp_path / row["file"]
+        path.write_text(row["id"])
+        row["sha256"] = sha(path)
+    lock["digest"] = identity(lock)
+    checkpoint = tmp_path / "model"
+    checkpoint.write_text("a")
+
+    seen_modes = set()
+
+    class StubAV(Detector):
+        policy = dict(center=[0., 0.], spread=[1., 1.], visual=1., av=1.)
+        audio = True
+
+        def window(self, path, start, length, mode):
+            seen_modes.add(mode)
+            return [1.0, 1.0 if mode == "av" else None], [[], []], None
+
+    monkeypatch.setattr(runner, "load_model", lambda *args: StubAV())
+    export = runner.run(lock, cfg, checkpoint, "av-as-visual", "cpu", "synthetic", visual_only=True)
+    assert export["audio"] is False
+    assert seen_modes == {"visual"}
+    assert all(k.startswith("visual/") for k in export["predictions"])
+    validate_export(lock, export)
 
 
 def test_history_queue_uses_only_completed_selected_weights(tmp_path):

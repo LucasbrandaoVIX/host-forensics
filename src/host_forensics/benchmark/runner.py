@@ -61,11 +61,11 @@ def source_hash():
     return digest({str(p.relative_to(source)): sha(p) for p in source.rglob("*.py")})
 
 
-def run(lock, cfg, checkpoint, name, device, exposure, cache=None):
-    return run_group(lock, cfg, [(checkpoint, name, exposure)], device, cache)[0]
+def run(lock, cfg, checkpoint, name, device, exposure, cache=None, visual_only=False):
+    return run_group(lock, cfg, [(checkpoint, name, exposure)], device, cache, visual_only=visual_only)[0]
 
 
-def run_group(lock, cfg, jobs, device, cache=None):
+def run_group(lock, cfg, jobs, device, cache=None, visual_only=False):
     """Score in lockstep. Share only identical, read-only FFmpeg inputs across legacy models."""
     check(lock, cfg)
     locations = roots(cfg)
@@ -90,17 +90,18 @@ def run_group(lock, cfg, jobs, device, cache=None):
             if decoder is None:
                 decoder = lru_cache(maxsize=32)(model.decode)
             model.decode = decoder
+        use_audio = (not visual_only) and bool(model.audio)
         result = dict(name=name, protocol=PROTOCOL, digest=lock["digest"], checkpoint=fingerprint,
-                      adapter=type(model).__name__, audio=model.audio, temporal=True, native=model.policy,
+                      adapter=type(model).__name__, audio=use_audio, temporal=True, native=model.policy,
                       environment=environment, reused=0, code=code, exposure=exposure, predictions={})
         active.append((model, folder, result))
 
     start = time.monotonic()
-    for row, mode in requests(lock, any(m.audio for m, _, _ in active)):
+    for row, mode in requests(lock, any(res["audio"] for _, _, res in active)):
         key = mode + "/" + row["sha256"]
         for model, folder, result in active:
             predictions = result["predictions"]
-            if key in predictions or (mode == "av" and not model.audio):
+            if key in predictions or (mode == "av" and not result["audio"]):
                 continue
             if len(predictions) % 100 == 0:
                 print(f"{result['name']} scored {len(predictions)} recordings", flush=True)
