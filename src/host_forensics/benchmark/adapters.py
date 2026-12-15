@@ -94,12 +94,12 @@ class V5(Detector):
         self.model.to(device).eval()
         torch.backends.mha.set_fastpath_enabled(False)
 
-    def inputs(self, path, start):
+    def inputs(self, path, start, visual_only=False):
         from host_forensics.data.v5 import View, sample
-        return sample(View(path, -1, -1), start, visual_only=not self.audio)
+        return sample(View(path, -1, -1), start, visual_only=(not self.audio) or visual_only)
 
     def window(self, path, start, length, mode):
-        item = self.inputs(path, start)
+        item = self.inputs(path, start, visual_only=(mode == "visual"))
         if mode == "visual":
             item["amask"].fill(False)
             item["audio"].fill(0)
@@ -140,9 +140,9 @@ class V50(V5):
         self.model.to(device).eval()
         torch.backends.mha.set_fastpath_enabled(False)
 
-    def inputs(self, path, start):
+    def inputs(self, path, start, visual_only=False):
         from .v50 import inputs
-        return inputs(path, start)
+        return inputs(path, start, visual_only=visual_only)
 
 
 class SilentPrior(torch.nn.Module):
@@ -187,9 +187,11 @@ class Legacy(Detector):
         self.model.to(device).eval()
 
     def window(self, path, start, length, mode):
+        skip_audio = (mode == "visual") or (not self.audio)
         x = self.decode(path, self.cfg.train.num_frames, self.cfg.backbone.img_size,
-                        self.cfg.backbone.sample_rate, max_duration_sec=4., start_sec=start)
-        present = mode != "visual" and self.audio and x["has_audio"]
+                        self.cfg.backbone.sample_rate, max_duration_sec=4., start_sec=start,
+                        skip_audio=skip_audio)
+        present = (not skip_audio) and x["has_audio"]
         audio = x["audio"][None].to(self.device) if present else None
         with self.model._inference_amp_context(self.device):
             out = self.model(x["video"][None].to(self.device), audio=audio, duration_sec=x["duration_sec"])

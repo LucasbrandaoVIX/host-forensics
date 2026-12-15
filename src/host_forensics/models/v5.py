@@ -79,7 +79,7 @@ class Frozen(nn.Module):
         self.register_buffer("mean", torch.tensor([.485, .456, .406])[None, :, None, None])
         self.register_buffer("std", torch.tensor([.229, .224, .225])[None, :, None, None])
 
-    def forward(self, frames, wave=None, mask=None, depth_weights=None):
+    def forward(self, frames, wave=None, mask=None, depth_weights=None, skip_audio=False):
         grad_ctx = torch.enable_grad() if (self.lora_rank > 0 and self.training) else torch.no_grad()
         with grad_ctx:
             b, t = frames.shape[:2]
@@ -102,7 +102,7 @@ class Frozen(nn.Module):
                 del out
             vis = (torch.cat(feats).view(b, t, 256, 1024) if w_d is not None
                    else torch.cat(feats).view(b, t, len(TAP_LAYERS), 256, 1024))
-            if self.visual_only or self.speech is None:
+            if self.visual_only or self.speech is None or skip_audio:
                 return vis, None
             count = mask.sum(-1, keepdim=True).clamp_min(1)
             wav = (wave - (wave * mask).sum(-1, keepdim=True) / count) * mask
@@ -361,7 +361,13 @@ class HoSTV5(nn.Module):
     def forward(self, batch):
         rgb = batch["context"].permute(0, 1, 4, 2, 3).float() / 255.0
         b, t = rgb.shape[:2]
-        z, speech = self.frozen(rgb, batch.get("audio"), batch.get("amask"), depth_weights=self.depth)
+        amask = batch.get("amask")
+        skip_audio = (
+            self.visual_only
+            or self.audio is None
+            or (not self.training and (amask is None or not bool(amask.any().item())))
+        )
+        z, speech = self.frozen(rgb, batch.get("audio"), amask, depth_weights=self.depth, skip_audio=skip_audio)
         idx = torch.linspace(0, batch["valid"].shape[1] - 1, t, device=z.device).round().long()
         context_mask = batch["valid"][:, idx]
         regions, ref = masks(batch["track"], self.grid, batch["visible"][:, idx])
@@ -384,7 +390,7 @@ class HoSTV5(nn.Module):
         else:
             vm = F.interpolate(batch["valid"][:, None].float(), size=80, mode="nearest")[:, 0].bool()
         video = self.video(torch.cat([low, fast], 1), vm)
-        if self.visual_only or self.audio is None:
+        if skip_audio:
             am = torch.zeros_like(vm)
             audio = (
                 video[0].new_full(video[0].shape, -1e4),

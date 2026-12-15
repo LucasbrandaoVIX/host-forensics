@@ -29,12 +29,13 @@
   },
   "aliases": {"v5.1-best-calnorm": "v5.1", "v5.1-last-calnorm": "v5.1-last"},
   "groups": [
-    ["v5.1"], ["v5.2"], ["v5.1-last"], ["v5.0"],
-    ["v4-av", "xl-av"], ["v4-clip"], ["v4-dino", "xl-siglip"],
-    ["v1-clip", "v2-clip", "v2-clip-strict", "v3-clip", "v1-no-shdc", "v2-no-shdc"],
-    ["v2-dino-strict", "v2-dino", "v3-dino"],
-    ["lav-av", "v3-av", "lav-no-kp", "lav-visual", "lav-standin"],
-    ["v5.0-free"]
+    ["v5.1"], ["v5.2"],
+    ["v4-dino", "xl-siglip"], ["v4-av", "xl-av"], ["v4-clip"],
+    ["v3-dino"], ["v3-clip"], ["v3-av"],
+    ["v5.1-last"], ["v5.0"], ["v5.0-free"],
+    ["v2-dino", "v2-dino-strict"],
+    ["v2-clip", "v2-clip-strict", "v2-no-shdc", "v1-clip", "v1-no-shdc"],
+    ["lav-av", "lav-no-kp", "lav-visual", "lav-standin"]
   ],
   "comparisons": [
     ["v5.1", "v5.2"], ["v5.1-last", "v5.2"], ["v5.1", "v5.1-last"],

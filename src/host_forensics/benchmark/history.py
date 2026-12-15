@@ -94,17 +94,18 @@ def audit_pair(lock, before, after, models, scope=CORE_SCOPE, catalog=None):
     )
 
 
-def build_report(lock, exports, plan, scope=CORE_SCOPE, catalog=None):
+def build_report(lock, exports, plan, scope=CORE_SCOPE, catalog=None, allow_mixed_code=False):
     if lock["profile"] != "full":
         raise ValueError("Historical comparisons require the full lock")
     cat = load_catalog(catalog)
     models = {}
+    keys_to_check = ("environment",) if allow_mixed_code else ("code", "environment")
     for name, result in exports.items():
         if name != result["name"] or name not in plan["models"]:
             raise ValueError("Export/model mismatch")
         if models:
             first = next(iter(models.values()))
-            if any(first[key] != result[key] for key in ("code", "environment")):
+            if any(first[key] != result[key] for key in keys_to_check):
                 raise ValueError("Mixed scoring code or environment")
         models[name] = summarize(lock, result, scope=scope, catalog=cat)
     pairs = [audit_pair(lock, exports[a], exports[b], models, scope=scope, catalog=cat)

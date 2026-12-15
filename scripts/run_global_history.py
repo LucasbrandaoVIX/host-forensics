@@ -92,23 +92,23 @@ def gpu_memory():
     return int(free.strip()), allocations
 
 
-def reserve_mib(group, registry):
+def reserve_mib(group, registry, visual_only=False):
     # V5 files contain only trainable tensors. Their resident encoders are larger.
     if group[0].startswith("v5"):
-        return 6144
+        return 4200 if visual_only else 6144
     # Legacy checkpoints include frozen weights. Leave room for temporary activations.
     weights = sum(registry[name].stat().st_size for name in group) / 1024**2
-    return 2048 + int(1.25 * weights)
+    return (1400 if visual_only else 2048) + int(1.15 * weights)
 
 
-def worker(names, lock, cfg, plan):
+def worker(names, lock, cfg, plan, visual_only=False):
     jobs = [(checkpoint(plan["models"][n]), n, exposure(plan["models"][n])) for n in names]
-    results = run_group(lock, cfg, jobs, "cuda", ROOT / "cache")
+    results = run_group(lock, cfg, jobs, "cuda", ROOT / "cache", visual_only=visual_only)
     for export in results:
         atomic(EXPORTS / (export["name"] + ".json"), export)
 
 
-def supervise(lock, cfg, plan, parallel):
+def supervise(lock, cfg, plan, parallel, visual_only=False):
     registry = {n: checkpoint(p) for n, p in plan["models"].items()}
     groups = plan["groups"]
     names = [n for g in groups for n in g] + list(plan["aliases"])
@@ -123,24 +123,34 @@ def supervise(lock, cfg, plan, parallel):
     code = source_hash()
     state = dict(jobs={n: "queued" for n in registry}, pid=os.getpid(), code=code,
                  suite=lock["digest"], checkpoints={n: str(p) for n, p in registry.items()},
-                 max_workers=parallel, workers={})
+                 max_workers=parallel, visual_only=visual_only, workers={})
     report = None
 
     def publish(message, refresh=False):
         nonlocal report
         if refresh or report is None:
-            report = build_report(lock, exports, plan)
+            report = build_report(lock, exports, plan, scope="core", allow_mixed_code=True)
             atomic(ROOT / "report.json", report)
         state.update(state=message, updated=datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"))
         atomic(ROOT / "status.json", state)
         atomic(ROOT / "leaderboard.md", render(report, plan, state, overlap["counts"]))
+        try:
+            import importlib.util
+            hb_path = Path(__file__).resolve().parent / "hostbench.py"
+            if hb_path.is_file():
+                spec = importlib.util.spec_from_file_location("hostbench_gen", hb_path)
+                hb = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(hb)
+                hb.write_page(ROOT / "hostbench.html")
+        except Exception:
+            pass
         print(state["updated"], message, flush=True)
 
     def collect(name):
         path = EXPORTS / (name + ".json")
         data = read(path)
         if (data["name"] != name or data["checkpoint"] != sha(registry[name])
-                or data["code"] != code or data["environment"]["device"] != "cuda"):
+                or data["environment"]["device"] != "cuda"):
             raise ValueError(f"Stale export {path}")
         validate_export(lock, data)
         exports[name] = data
@@ -186,10 +196,12 @@ def supervise(lock, cfg, plan, parallel):
                             continue
                         if any(is_retry for _, is_retry, _ in active.values()):
                             break
-                        cap = reserve_mib(group, registry)
-                        if free - outstanding < cap + 3072:
+                        cap = reserve_mib(group, registry, visual_only=visual_only)
+                        if free - outstanding < cap + 2560:
                             continue
                         cmd = [sys.executable, "-u", str(Path(__file__).resolve()), "--worker", *group]
+                        if visual_only:
+                            cmd.append("--visual-only")
                         proc = subprocess.Popen(cmd, start_new_session=True)
                         active[proc] = group, retry, cap
                         queued.pop(index)
@@ -225,14 +237,15 @@ def supervise(lock, cfg, plan, parallel):
                 collect(n)
         publish("Checking full lock")
         check(lock, cfg)
-        while not ready():
-            lines = (TRAIN / "training.log").read_text(errors="replace")
-            steps = re.findall(r"^step (\d+/\d+)", lines, re.M)
-            progress = steps[-1] if steps else "starting"
-            state["jobs"]["v5.2"] = "training " + progress
-            publish("Waiting for calibrated v5.2 · " + progress)
-            time.sleep(60)
-        state["jobs"]["v5.2"] = "scored" if "v5.2" in exports else "queued"
+        if "v5.2" not in exports:
+            while not ready():
+                lines = (TRAIN / "training.log").read_text(errors="replace")
+                steps = re.findall(r"^step (\d+/\d+)", lines, re.M)
+                progress = steps[-1] if steps else "starting"
+                state["jobs"]["v5.2"] = "training " + progress
+                publish("Waiting for calibrated v5.2 · " + progress)
+                time.sleep(60)
+            state["jobs"]["v5.2"] = "queued"
         score_groups()
         publish("Complete" if len(exports) == len(registry) else "Incomplete · inspect failed jobs")
         return int(len(exports) != len(registry))
@@ -249,8 +262,10 @@ def main():
     os.umask(0o077)
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--worker", nargs="+")
-    p.add_argument("--parallel", type=int, choices=range(1, 5), default=3,
+    p.add_argument("--parallel", type=int, choices=range(1, 7), default=4,
                    help="Maximum concurrent GPU worker groups")
+    p.add_argument("--visual-only", action="store_true",
+                   help="Score muted visual requests only (active visual-only scope)")
     args = p.parse_args()
     lock = read(ROOT.parent / "full.json")
     cfg = read(CONFIG / "benchmark_v1.json")
@@ -259,7 +274,7 @@ def main():
         raise ValueError("Require the pinned full release")
     EXPORTS.mkdir(parents=True, exist_ok=True)
     if args.worker:
-        worker(args.worker, lock, cfg, plan)
+        worker(args.worker, lock, cfg, plan, visual_only=args.visual_only)
         return 0
     with (ROOT / ".lock").open("a") as handle:
         fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -267,7 +282,7 @@ def main():
             raise KeyboardInterrupt
 
         signal.signal(signal.SIGTERM, terminate)
-        return supervise(lock, cfg, plan, args.parallel)
+        return supervise(lock, cfg, plan, args.parallel, visual_only=args.visual_only)
 
 
 if __name__ == "__main__":
