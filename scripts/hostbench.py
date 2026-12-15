@@ -187,13 +187,14 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("--serve", action="store_true", help="Serve live results on localhost")
+    cli.add_argument("--serve", action="store_true", help="Serve live results over HTTP")
+    cli.add_argument("--host", default="127.0.0.1", help="Bind address (use 0.0.0.0 for LAN access)")
     cli.add_argument("--port", type=int, default=8766)
     cli.add_argument("--out", type=Path, default=HISTORY / "hostbench.html")
     args = cli.parse_args()
     if args.serve:
-        with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
-            print(f"HoSTBench at http://127.0.0.1:{args.port}/", flush=True)
+        with ThreadingHTTPServer((args.host, args.port), Handler) as server:
+            print(f"HoSTBench at http://{args.host}:{args.port}/", flush=True)
             server.serve_forever()
     else:
         write_page(args.out)
