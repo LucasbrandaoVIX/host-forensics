@@ -23,7 +23,7 @@ main{padding:26px 0 60px} section{margin-top:25px}.status{border:1px solid var(-
 </style>
 </head>
 <body>
-<header><div class="wrap"><div><h1>HoSTBench</h1><p>Audio and video forgery detection across model versions</p></div><dl id="coverage"></dl></div></header>
+<header><div class="wrap"><div><h1>HoSTBench</h1><p>Visual manipulation detection in real recorded videos (with archived AV reference)</p></div><dl id="coverage"></dl></div></header>
 <main class="wrap">
 <div class="status" role="status"><strong id="state">Loading benchmark results</strong><span id="stamp"></span></div>
 <section aria-labelledby="board-title">
@@ -32,6 +32,7 @@ main{padding:26px 0 60px} section{margin-top:25px}.status{border:1px solid var(-
 <div class="chips" id="suites" aria-label="Manipulation suites"></div>
 <div class="controls">
 <label><span>Find model</span><input type="search" id="query" placeholder="e.g. v5.2"></label>
+<label><span>Scope</span><select id="scopeFilter"><option value="core">In-scope: edited real video</option><option value="">All cases</option></select></label>
 <label><span>Input</span><select id="mode"><option value="visual">Muted video</option><option value="av">Audio + video</option></select></label>
 <label><span>Decision policy</span><select id="policy"><option value="common">Common calibration</option><option value="native">Native calibration</option></select></label>
 <label><span>Benchmark</span><select id="panel"></select></label>
@@ -42,12 +43,12 @@ main{padding:26px 0 60px} section{margin-top:25px}.status{border:1px solid var(-
 <button class="secondary" id="reset" type="button">Reset filters</button>
 </div>
 <div class="table-frame"><table aria-label="Model leaderboard"><thead id="head"></thead><tbody id="models"></tbody></table></div>
-<p class="foot muted">The default sort prioritizes the 5% false-alarm budget, then recall and AUROC. Filters average selected generators within each panel, then weight panels equally. False alarms use each matching panel’s genuine cohort. Calibration alternatives share their original model’s weights.</p>
+<p class="foot muted">Default view filters to in-scope edited real videos and sorts by AUROC. The 5% false-alarm rate is highlighted as a reference guideline, not a strict pass/fail cutoff—click any column header to sort by AUROC, Recall, or Worst FAR. Filters average selected generators within each panel, then weight panels equally.</p>
 </section>
 <section aria-labelledby="catalog-title">
 <div class="bar"><div><h2 id="catalog-title">Benchmark catalog</h2><p id="catalog-count" class="muted"></p></div>
 <label class="catalog-tools"><span class="field-label">Sort cases</span><select class="secondary" id="catalogSort"><option value="benchmarkYear">Newest benchmarks</option><option value="generatorYear">Newest generators</option><option value="hardest">Hardest first</option><option value="easiest">Easiest first</option><option value="name">Generator or condition</option></select></label></div>
-<div class="table-frame"><table aria-label="Benchmark catalog"><thead><tr><th scope="col">Generator or condition</th><th scope="col">Benchmark</th><th scope="col">Manipulation</th><th scope="col">Benchmark year</th><th scope="col">Generator year</th><th scope="col">Difficulty</th><th scope="col" class="num">Edited clips</th></tr></thead><tbody id="catalog"></tbody></table></div>
+<div class="table-frame"><table aria-label="Benchmark catalog"><thead><tr><th scope="col">Generator or condition</th><th scope="col">Benchmark</th><th scope="col">Scope</th><th scope="col">Manipulation</th><th scope="col">Benchmark year</th><th scope="col">Generator year</th><th scope="col">Difficulty</th><th scope="col" class="num">Edited clips</th></tr></thead><tbody id="catalog"></tbody></table></div>
 <details class="foot muted"><summary>How years and difficulty are assigned</summary>
 <p>Years refer to a documented paper or benchmark release. A combined condition uses the newest documented component year. Undated project panels and generators without verified years display a dash.</p>
 <p>Difficulty uses the median common-calibration AUROC of three fixed historical references for each benchmark, generator and input mode. Hard is below 75%, moderate is 75% to below 90%, and easier is 90% or higher. A case stays unrated until all three are available. The tiers describe these reference models on the locked data.</p>
@@ -88,7 +89,7 @@ main{padding:26px 0 60px} section{margin-top:25px}.status{border:1px solid var(-
 <script>
 "use strict";
 const el = id => document.getElementById(id);
-const controls = ["query", "mode", "policy", "panel", "generator", "benchmarkYear", "generatorYear", "difficulty", "catalogSort"];
+const controls = ["query", "scopeFilter", "mode", "policy", "panel", "generator", "benchmarkYear", "generatorYear", "difficulty", "catalogSort"];
 const val = id => el(id).value;
 const esc = value => String(value ?? "").replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[ch]);
 const heat = value => Number.isFinite(value)
@@ -103,7 +104,7 @@ const openModels = new Set();
 let data;
 let suite = "";
 let chosenColumns = new Set();
-let sort = {key:"budget", direction:-1};
+let sort = {key:"auc", direction:-1};
 let live = location.protocol.startsWith("http") && document.location.hostname !== "";
 let loadedTimestamp;
 
@@ -117,8 +118,16 @@ function yearChoice(id, dates) {
   const years = [...new Set(dates.filter(Number.isFinite))].sort((a,b) => b-a);
   options(id, [...years.map(year => [String(year), String(year)]), ["unknown","Undated"]], "All years");
 }
-function modeOptions() {
-  const rows = data.cells.filter(row => row.mode === val("mode"));
+function modeOptions(defaultToCore = false) {
+  const modeRows = data.cells.filter(row => row.mode === val("mode"));
+  const scopes = data.scopes || {};
+  const availableScopes = [...new Set(modeRows.map(row => row.scope).filter(Boolean))];
+  const prevScope = val("scopeFilter");
+  options("scopeFilter", availableScopes.map(key => [key, scopes[key] || key]), "All cases");
+  if (defaultToCore && val("mode") === "visual" && availableScopes.includes("core")) el("scopeFilter").value = "core";
+  else if (prevScope && availableScopes.includes(prevScope)) el("scopeFilter").value = prevScope;
+  else el("scopeFilter").value = "";
+  const rows = modeRows.filter(row => !val("scopeFilter") || row.scope === val("scopeFilter"));
   const panels = [...new Set(rows.map(row => row.panel))];
   options("panel", panels.map(key => [key,data.panels[key].name]).sort((a,b) => byLabel(a[1],b[1])), "All benchmarks");
   const names = new Map();
@@ -152,7 +161,9 @@ function aggregate(model, rows) {
           far:Math.max(...panels.map(values => values[0].far))};
 }
 function selectedCells() {
-  return data.cells.filter(row => row.mode === val("mode") && (!suite || row.suite === suite)
+  return data.cells.filter(row => row.mode === val("mode")
+    && (!val("scopeFilter") || row.scope === val("scopeFilter"))
+    && (!suite || row.suite === suite)
     && (!val("panel") || row.panel === val("panel"))
     && (!val("generator") || row.generator === val("generator") || (row.components || []).includes(val("generator")))
     && (!val("difficulty") || row.difficulty === val("difficulty"))
@@ -236,12 +247,13 @@ function catalogTable(rows) {
   });
   el("catalog").innerHTML = sorted.length ? sorted.map(row => {
     const panel = data.panels[row.panel];
-    const scope = data.suites[row.suite];
+    const scopeLabel = (data.scopes && data.scopes[row.scope]) || row.scope || "—";
+    const suiteLabel = data.suites[row.suite];
     return `<tr><th scope="row"><button type="button" class="select-case" data-case="${esc(row.id)}" title="Select this case">${esc(groupName(row))}</button></th>
-      <td><a href="#about-${esc(row.panel)}">${esc(panel.name)}</a></td><td>${esc(scope)}</td><td>${panel.year ?? "—"}</td>
+      <td><a href="#about-${esc(row.panel)}">${esc(panel.name)}</a></td><td>${esc(scopeLabel)}</td><td>${esc(suiteLabel)}</td><td>${panel.year ?? "—"}</td>
       <td>${sourceLabel(row.year ?? "—",row.source)}</td><td>${label[row.difficulty]}${row.referenceAuc == null ? "" : " · " + percent(row.referenceAuc)}</td>
       <td class="num">${number(row.positive)}</td></tr>`;
-  }).join("") : '<tr><td class="empty" colspan="7">No benchmark cases match these filters.</td></tr>';
+  }).join("") : '<tr><td class="empty" colspan="8">No benchmark cases match these filters.</td></tr>';
   el("catalog-count").textContent = `${rows.length} of ${data.cells.filter(row=>row.mode===val("mode")).length} cases in this input mode`;
 }
 function render() {
@@ -253,8 +265,9 @@ function render() {
   el("columns").innerHTML = '<legend>Suite columns</legend>' + categories.map(key =>
     `<label><input type="checkbox" value="${key}" ${chosenColumns.has(key) ? "checked" : ""}> ${esc(data.suites[key])}</label>`).join("");
   const shown = categories.filter(key => chosenColumns.has(key) && rows.some(row => row.suite === key));
-  if (!["name","budget","recall","auc","far","status",...shown].includes(sort.key)) sort = {key:"budget",direction:-1};
-  el("scope").textContent = `${suite ? data.suites[suite] : "All manipulation suites"} · ${rows.length} cases · ${number(rows.reduce((n,r)=>n+r.positive,0))} edited entries`;
+  if (!["name","budget","recall","auc","far","status",...shown].includes(sort.key)) sort = {key:"auc",direction:-1};
+  const scopeText = val("scopeFilter") ? ((data.scopes && data.scopes[val("scopeFilter")]) || val("scopeFilter")) : "All scopes";
+  el("scope").textContent = `${scopeText} · ${suite ? data.suites[suite] : "All manipulation suites"} · ${rows.length} cases · ${number(rows.reduce((n,r)=>n+r.positive,0))} edited entries`;
   modelTable(rows, shown);
   catalogTable(rows);
   el("refs").textContent = "Muted video references: " + data.references.visual.join(", ") +
@@ -284,7 +297,7 @@ function update(incoming) {
   data = incoming;
   if (first) {
     chosenColumns = new Set(Object.keys(data.suites));
-    modeOptions();
+    modeOptions(true);
     benchmarkGuide();
   }
   el("coverage").innerHTML = `<div><dt>Test entries</dt><dd>${number(data.entries)}</dd></div>
@@ -300,7 +313,8 @@ function update(incoming) {
 }
 for (const id of controls) el(id).addEventListener(id === "query" ? "input" : "change", () => {
   if (!data) return;
-  if (id === "mode") modeOptions();
+  if (id === "mode") modeOptions(val("mode") === "visual");
+  else if (id === "scopeFilter") modeOptions(false);
   render();
 });
 function rerenderAndFocus(id, selector) {
@@ -313,6 +327,10 @@ el("suites").addEventListener("click", event => {
     suite = button.dataset.suite;
     if (suite && !data.cells.some(row => row.mode === val("mode") && row.suite === suite)) {
       el("mode").value = data.cells.find(row => row.suite === suite).mode;
+      el("scopeFilter").value = "";
+      modeOptions();
+    } else if (suite && val("scopeFilter") && !data.cells.some(row => row.mode === val("mode") && row.scope === val("scopeFilter") && row.suite === suite)) {
+      el("scopeFilter").value = "";
       modeOptions();
     }
     for (const id of ["panel","generator"]) el(id).value = "";
@@ -358,6 +376,10 @@ el("benchmark-cards").addEventListener("click", event => {
   const available = data.cells.filter(row => row.panel === panel);
   if (!available.some(row => row.mode === val("mode"))) {
     el("mode").value = available[0].mode;
+    el("scopeFilter").value = "";
+    modeOptions();
+  } else if (val("scopeFilter") && !available.some(row => row.mode === val("mode") && row.scope === val("scopeFilter"))) {
+    el("scopeFilter").value = "";
     modeOptions();
   }
   for (const id of ["generator","difficulty","benchmarkYear","generatorYear"]) el(id).value = "";
@@ -368,8 +390,10 @@ el("benchmark-cards").addEventListener("click", event => {
 });
 el("reset").addEventListener("click", () => {
   for (const id of ["query","panel","generator","difficulty","benchmarkYear","generatorYear"]) el(id).value = "";
+  el("scopeFilter").value = val("mode") === "visual" ? "core" : "";
+  modeOptions();
   suite = "";
-  sort = {key:"budget",direction:-1};
+  sort = {key:"auc",direction:-1};
   render();
 });
 async function refresh() {

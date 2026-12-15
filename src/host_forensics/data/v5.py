@@ -169,10 +169,12 @@ def manifests(lav_root, lav_meta):
     return split
 
 
-def pair(group, rng):
+def pair(group, rng, visual_only=False):
     if group.method != "mozaic":
         return group.views
     v = group.views
+    if visual_only:
+        return v[0], v[1]
     base = 2 if rng.random() < 0.75 else 0
     if rng.random() < 0.5:
         i = rng.choice([base, 4])
@@ -181,9 +183,16 @@ def pair(group, rng):
     return v[base + i], v[4 + i]
 
 
-def draw(sets, rng, local):
+def draw(sets, rng, local, visual_only=False):
     # Sample the source first, then its derivative, so repeated clips don't dominate.
-    if local:
+    if visual_only:
+        if local:
+            methods = ("talklip", "liveportrait", "mozaic", "inswapper", "lavdf")
+            weights = (22.0, 31.0, 26.0, 8.0, 13.0)
+        else:
+            methods = ("mozaic", "liveportrait", "inswapper", "lavdf")
+            weights = (58.0, 17.0, 8.5, 16.5)
+    elif local:
         methods = ("talklip", "liveportrait", "mozaic", "inswapper", "freevc", "lavdf")
         weights = (20.0, 30.0, 25.0, 7.5, 5.0, 12.5)
     else:
@@ -217,11 +226,12 @@ def _aspect_dims(w, h, max_side=MAX_DECODE_SIDE):
     return nw, nh
 
 
-def decode_window(path, start, virtual_fps=None, max_dur=4.0):
+def decode_window(path, start, virtual_fps=None, max_dur=4.0, visual_only=False):
     """Decode a window up to max_dur (<=4s) preserving aspect ratio, without cross-stream break.
 
     Samples onto a 20 Hz (80-frame) grid so 24 fps, 25 fps, and 30 fps footage
     all advance >1 source frame per step (zero 24-vs-25 fps duplicate-frame leak).
+    When visual_only=True, skips audio demuxing, decoding, and resampling entirely.
     """
     max_dur = float(min(4.0, max(0.5, max_dur)))
     raw_frames, timestamps = [], []
@@ -234,12 +244,12 @@ def decode_window(path, start, virtual_fps=None, max_dur=4.0):
         dw, dh = _aspect_dims(v.codec_context.width or 256, v.codec_context.height or 256)
         origin = float((v.start_time or 0) * v.time_base)
         streams = [v]
-        has_aud = bool(c.streams.audio)
+        has_aud = (not visual_only) and bool(c.streams.audio)
         if has_aud:
             streams.append(c.streams.audio[0])
         if start > 1:
             c.seek(int((start + origin) * 1e6), backward=True)
-        resample = av.AudioResampler(format="fltp", layout="mono", rate=16000)
+        resample = av.AudioResampler(format="fltp", layout="mono", rate=16000) if has_aud else None
         v_done = False
         a_done = not has_aud
         for f in c.decode(*streams):
@@ -464,11 +474,13 @@ def _apply_audio_aug(audio, amask, audio_aug):
 
 
 def sample(view, start, aug=None, audio_aug=None, ctx_box=None, virtual_fps=None,
-           max_dur=4.0, return_box=False):
-    frames, valid, audio, amask = decode_window(view.file, start, virtual_fps=virtual_fps, max_dur=max_dur)
+           max_dur=4.0, return_box=False, visual_only=False):
+    frames, valid, audio, amask = decode_window(
+        view.file, start, virtual_fps=virtual_fps, max_dur=max_dur, visual_only=visual_only
+    )
     if aug is not None:
         frames = _apply_video_aug(frames, aug)
-    if audio_aug is not None and amask.any():
+    if (not visual_only) and audio_aug is not None and amask.any():
         audio = _apply_audio_aug(audio, amask, audio_aug)
     track, visible = track_native(frames, valid)
     h, w = frames.shape[1:3]
@@ -520,9 +532,9 @@ def _sample_audio_aug(rng):
     )
 
 
-def training_pair(group, seed):
+def training_pair(group, seed, visual_only=False):
     rng = random.Random(seed)
-    a, b = pair(group, rng)
+    a, b = pair(group, rng, visual_only=visual_only)
     length = min(duration(a.file), duration(b.file))
     max_start = max(0.0, length - 4.0)
     start = rng.random() * max_start
@@ -534,12 +546,13 @@ def training_pair(group, seed):
     # Apply identical geometry (flip + shared ctx_box), but vary compression/fps/bandwidth
     # independently 40% of the time so the network cannot solve pairs via bitrate/fps/sample-rate.
     shared_v_aug = _sample_video_aug(rng, flip)
-    shared_a_aug = _sample_audio_aug(rng)
+    shared_a_aug = None if visual_only else _sample_audio_aug(rng)
     vfps_shared = rng.choice([None, None, 14.0, 16.0, 18.0, 20.0])
 
     if rng.random() < 0.40:
         v_aug_a, v_aug_b = _sample_video_aug(rng, flip), _sample_video_aug(rng, flip)
-        a_aug_a, a_aug_b = _sample_audio_aug(rng), _sample_audio_aug(rng)
+        a_aug_a = None if visual_only else _sample_audio_aug(rng)
+        a_aug_b = None if visual_only else _sample_audio_aug(rng)
         vfps_a = rng.choice([None, 14.0, 16.0, 18.0, 20.0])
         vfps_b = rng.choice([None, 14.0, 16.0, 18.0, 20.0])
     else:
@@ -554,12 +567,12 @@ def training_pair(group, seed):
         win_dur = rng.uniform(2.0, win_dur)
 
     x, ctx_box = sample(a, start, aug=v_aug_a, audio_aug=a_aug_a,
-                        virtual_fps=vfps_a, max_dur=win_dur, return_box=True)
+                        virtual_fps=vfps_a, max_dur=win_dur, return_box=True, visual_only=visual_only)
     y = sample(b, start, aug=v_aug_b, audio_aug=a_aug_b,
-               ctx_box=ctx_box, virtual_fps=vfps_b, max_dur=win_dur)
+               ctx_box=ctx_box, virtual_fps=vfps_b, max_dur=win_dur, visual_only=visual_only)
 
     # Compositional audio-only training examples preserve exact authentic pixels.
-    if group.method == "lavdf" and b.audio and rng.random() < 0.33:
+    if (not visual_only) and group.method == "lavdf" and b.audio and rng.random() < 0.33:
         for k in ("context", "track", "mouth", "visible", "valid"):
             y[k] = x[k]
         for k in ("labels", "event", "bounds"):

@@ -64,9 +64,9 @@ def payload(lock, catalog, roster, report, status):
         row["difficulty"] = ("unrated" if median is None else "hard" if median < .75 else
                              "medium" if median < .9 else "easy")
     test = [r for r in lock["rows"] if r["split"] == "test"]
-    return dict(cells=cells, suites=catalog["suites"], panels=catalog["panels"],
-                references=catalog["references"], release=lock["version"], digest=lock["digest"],
-                entries=len(test), unique=len({r["sha256"] for r in test}),
+    return dict(cells=cells, scopes=catalog.get("scopes", {}), suites=catalog["suites"],
+                panels=catalog["panels"], references=catalog["references"], release=lock["version"],
+                digest=lock["digest"], entries=len(test), unique=len({r["sha256"] for r in test}),
                 roster=list(roster["models"]), aliases=roster["aliases"],
                 models={name: {"results": m["results"], "audio": m["audio"], "step": m.get("step")}
                         for name, m in models.items()},

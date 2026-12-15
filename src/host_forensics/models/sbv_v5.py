@@ -39,17 +39,23 @@ def _load_vocos(device):
 
 
 class OnTheFlySBV(nn.Module):
-    """Frozen GPU SDXL-VAE + Vocos-24kHz self-blended localized forgery synthesizer."""
+    """Frozen GPU SDXL-VAE (+ optional Vocos-24kHz) self-blended localized forgery synthesizer."""
 
-    def __init__(self, device="cuda", sbv_prob=0.30, launder_prob=0.15):
+    def __init__(self, device="cuda", sbv_prob=0.30, launder_prob=0.15, visual_only=False):
         super().__init__()
         self.device = torch.device(device)
         self.sbv_prob = sbv_prob
         self.launder_prob = launder_prob
+        self.visual_only = visual_only
         self.vae = _load_sdxl_vae(self.device)
-        self.vocos = _load_vocos(self.device)
-        self.resamp_up = torchaudio.transforms.Resample(16000, 24000).to(self.device)
-        self.resamp_dn = torchaudio.transforms.Resample(24000, 16000).to(self.device)
+        if visual_only:
+            self.vocos = None
+            self.resamp_up = None
+            self.resamp_dn = None
+        else:
+            self.vocos = _load_vocos(self.device)
+            self.resamp_up = torchaudio.transforms.Resample(16000, 24000).to(self.device)
+            self.resamp_dn = torchaudio.transforms.Resample(24000, 16000).to(self.device)
 
     @torch.no_grad()
     def _vae_reconstruct(self, rgb_01, sigma_z, res=256):
@@ -235,10 +241,15 @@ class OnTheFlySBV(nn.Module):
                 else:
                     t0, t1 = 0.0, dur_v
 
-                has_aud = bool(batch["amask"][i0].any().item()) and batch["labels"][i0, 1].item() == 0
-                r_mode = rng.random()
-                do_vis = (r_mode < 0.70) or (not has_aud)
-                do_aud = has_aud and (r_mode >= 0.45)
+                if self.visual_only or self.vocos is None:
+                    has_aud = False
+                    do_vis = True
+                    do_aud = False
+                else:
+                    has_aud = bool(batch["amask"][i0].any().item()) and batch["labels"][i0, 1].item() == 0
+                    r_mode = rng.random()
+                    do_vis = (r_mode < 0.70) or (not has_aud)
+                    do_aud = has_aud and (r_mode >= 0.45)
 
                 # Start view i1 as an exact copy of clean host i0
                 for k in ("context", "track", "mouth", "visible", "valid", "audio", "amask"):

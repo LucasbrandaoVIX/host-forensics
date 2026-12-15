@@ -75,22 +75,28 @@ class V5(Detector):
     audio = True
 
     def __init__(self, saved, device):
-        from host_forensics.models.v5 import HoSTV5, ENCODERS
+        from host_forensics.models.v5 import ENCODERS, VISUAL_ENCODERS, HoSTV5
         cfg = saved["config"]
-        if cfg.get("version") not in ("5.1", "5.2") or cfg.get("encoders") != ENCODERS:
-            raise ValueError("This adapter requires v5.1/5.2 and its pinned encoders. Export other versions separately.")
+        visual_only = bool(cfg.get("visual_only", False))
+        expected_encoders = VISUAL_ENCODERS if visual_only else ENCODERS
+        if cfg.get("version") not in ("5.1", "5.2", "5.3") or cfg.get("encoders") != expected_encoders:
+            raise ValueError("This adapter requires v5.1/5.2/5.3 and its pinned encoders. Export other versions separately.")
+        self.audio = not visual_only
         self.step = saved["step"]
         self.policy = saved["calibration"]
         self.device = device
-        self.model = HoSTV5(cfg["width"], cfg["mode"], not cfg["no_mouth"],
-                            lora_rank=cfg.get("lora_rank", 0), dual_host=cfg.get("dual_host", False))
+        self.model = HoSTV5(
+            cfg["width"], cfg["mode"], not cfg["no_mouth"],
+            lora_rank=cfg.get("lora_rank", 0), dual_host=cfg.get("dual_host", False),
+            visual_only=visual_only,
+        )
         self.model.load_trainable_state_dict(saved["model"])
         self.model.to(device).eval()
         torch.backends.mha.set_fastpath_enabled(False)
 
     def inputs(self, path, start):
         from host_forensics.data.v5 import View, sample
-        return sample(View(path, -1, -1), start)
+        return sample(View(path, -1, -1), start, visual_only=not self.audio)
 
     def window(self, path, start, length, mode):
         item = self.inputs(path, start)

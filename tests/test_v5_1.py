@@ -172,3 +172,148 @@ def test_v5_2_lora_dual_host_and_gpu_sbv_backward():
     sd = model.trainable_state_dict()
     assert any(".lora_" in k for k in sd)
     assert not any(k.startswith("frozen.") and ".lora_" not in k for k in sd)
+
+
+def test_visual_only_calibration_and_policy_parity():
+    from host_forensics.benchmark.policy import decide
+    from host_forensics.models.v5 import decide_tracks, fit_calibration
+
+    rng = np.random.default_rng(17)
+    n = 40
+    scores = np.stack([rng.normal(-1.5, 0.8, size=n), np.full(n, -1e4)], axis=1)
+    has_valid = np.stack([np.ones(n, dtype=bool), np.zeros(n, dtype=bool)], axis=1)
+    vis_labels = np.zeros(n, dtype=int)
+
+    cal = fit_calibration(scores, has_valid, vis_labels, target_far=0.05, visual_only=True)
+    assert cal["visual_only"] is True
+    assert cal["n_visual"] == n and cal["n_audio"] == 0 and cal["n_av"] == 0
+
+    for vis_val in (-2.0, 0.0, 3.5):
+        ref = decide_tracks([vis_val, -1e4], [True, False], cal)
+        pol = decide([vis_val, None], cal)
+        assert pol["flags"] == [ref["visual_flag"], False]
+        assert pol["flagged"] == ref["overall_flag"]
+        assert pol["z"][1] is None
+
+
+def test_visual_only_data_sampling_skips_audio():
+    pairs = _load_pairs()
+    ins = next(r for r in pairs if r["method"] == "inswapper")
+    frames, valid, audio, amask = data.decode_window(ins["files"][0], 0.0, visual_only=True)
+    assert frames.shape[0] == 80
+    assert valid.any()
+    assert not amask.any()
+    assert np.all(audio == 0.0)
+
+    item = data.sample(data.View(ins["files"][0], 0, 0), 0.0, visual_only=True)
+    assert item["labels"][1] == -1.0
+    assert (item["event"][1] == -1.0).all()
+
+    # MOZAIC visual-only pairing must strictly pair RR (v[0]) with FR (v[1]).
+    views = [data.View(f"v{i}", i % 2, int(i >= 4)) for i in range(6)]
+    moz_group = data.Group("mozaic", "src0", views)
+    rng = __import__("random").Random(17)
+    for _ in range(20):
+        a, b = data.pair(moz_group, rng, visual_only=True)
+        assert (a.file, b.file) == ("v0", "v1")
+
+    # Visual-only draw must never sample audio-only freevc.
+    dummy_sets = {
+        m: [[data.Group(m, f"s_{m}", [data.View(m, 0, 0), data.View(m, 1, 0)])]]
+        for m in ("talklip", "liveportrait", "mozaic", "inswapper", "freevc", "lavdf")
+    }
+    drawn = {data.draw(dummy_sets, rng, local=l, visual_only=True).method for l in (False, True) for _ in range(50)}
+    assert "freevc" not in drawn
+
+
+def test_visual_only_model_skips_speech_encoder_and_runs_backward(monkeypatch):
+    from types import SimpleNamespace
+    from host_forensics.models import v5 as v5_mod
+
+    loaded = []
+
+    class _StubVision(torch.nn.Module):
+        def forward(self, x, output_hidden_states=True):
+            n = x.shape[0]
+            h = torch.randn(n, 261, 1024, device=x.device, dtype=x.dtype) * 0.1
+            return SimpleNamespace(last_hidden_state=h, hidden_states=[h] * 25)
+
+    def _fake_encoder(name):
+        loaded.append(name)
+        return _StubVision().eval()
+
+    monkeypatch.setattr(v5_mod, "encoder", _fake_encoder)
+    model = HoSTV5(width=128, mode="paired", fast=True, vision_chunk=16, lora_rank=0,
+                   dual_host=True, visual_only=True).train()
+    assert loaded == [v5_mod.VISION_ENCODER]
+    assert model.frozen.speech is None
+    assert model.audio is None
+    assert model.speech_depth is None
+
+    b = 2
+    batch = dict(
+        context=torch.randint(0, 255, (b, 16, 256, 256, 3), dtype=torch.uint8),
+        track=torch.tensor([[[128., 128., 64., 64., 128., 144.]] * 16] * b),
+        mouth=torch.randint(0, 255, (b, 80, 112, 112, 3), dtype=torch.uint8),
+        visible=torch.ones((b, 80), dtype=torch.bool),
+        valid=torch.ones((b, 80), dtype=torch.bool),
+        labels=torch.tensor([[0.0, -1.0], [1.0, -1.0]]),
+        event=torch.tensor([
+            [[0.0] * 80, [-1.0] * 80],
+            [[0.0] * 20 + [1.0] * 20 + [0.0] * 40, [-1.0] * 80],
+        ]),
+        bounds=torch.zeros((b, 2, 80, 2)),
+    )
+    batch["bounds"][1, 0, 20:40, 0] = 0.5
+    batch["bounds"][1, 0, 20:40, 1] = 0.5
+
+    out = model(batch)
+    assert out["has_valid"][:, 0].all().item() is True
+    assert out["has_valid"][:, 1].any().item() is False
+    loss, parts = objective(out, batch, model.ref, 0.25, 0.35)
+    loss.backward()
+    assert torch.isfinite(loss).item()
+    assert all(torch.isfinite(p.grad).all().item() for p in model.parameters() if p.grad is not None)
+
+
+def test_hostbench_catalog_scope_tags():
+    catalog = json.loads(Path("configs/hostbench.json").read_text())
+    scopes = set(catalog["scopes"])
+    assert {"core", "out_of_scope_synthesis", "out_of_scope_audio"} <= scopes
+    for panel_id, panel in catalog["panels"].items():
+        for gen_id, spec in panel["generators"].items():
+            assert spec.get("scope") in scopes, f"Missing/invalid scope on {panel_id}/{gen_id}"
+    # TalkingHeadBench must be out_of_scope_synthesis; FF++/FaceShifter/LipSync-A must be core
+    for spec in catalog["panels"]["thb_6"]["generators"].values():
+        assert spec["scope"] == "out_of_scope_synthesis"
+    for panel_id in ("ffpp_c23", "faceshifter", "celebdf_v2", "google_dfd", "lipsync_a"):
+        for spec in catalog["panels"][panel_id]["generators"].values():
+            assert spec["scope"] == "core"
+
+
+def test_visual_only_selection_without_audio():
+    import importlib.util
+
+    script = Path(__file__).resolve().parents[1] / "scripts/train_v5.py"
+    spec = importlib.util.spec_from_file_location("train_v5_mod", script)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    rng = np.random.default_rng(17)
+    items = []
+    scores_list = []
+    for i in range(25):
+        items.append(("mozaic", "native", data.View(f"r{i}.mp4", 0, -1)))
+        scores_list.append([rng.normal(-2.0, 0.5), -1e4])
+        items.append(("mozaic", "edit", data.View(f"f{i}.mp4", 1, -1)))
+        scores_list.append([rng.normal(+2.0, 0.5), -1e4])
+    scores = np.asarray(scores_list, dtype=np.float64)
+    has_valid = np.stack([np.ones(len(items), dtype=bool), np.zeros(len(items), dtype=bool)], axis=1)
+
+    report = mod.selection(items, scores, has_valid, visual_only=True)
+    assert report["macro_aud"] is None and report["aud_auroc"] is None
+    assert report["vis_auroc"] > 0.95
+    assert report["macro_vis"] > 0.85
+    assert report["dev_calibration"]["visual_only"] is True
+
+

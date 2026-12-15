@@ -1,4 +1,9 @@
 {
+  "scopes": {
+    "core": "In-scope: edited real video",
+    "out_of_scope_synthesis": "Out-of-scope: I2V / avatars",
+    "out_of_scope_audio": "Out-of-scope: audio / AV"
+  },
   "suites": {
     "swap": "Face swaps",
     "reenact": "Face reenactment",
@@ -16,63 +21,81 @@
   "panels": {
     "ffpp_c23": {
       "name": "FaceForensics++ c23", "year": 2019, "source": "https://arxiv.org/abs/1901.08971",
-      "description": "An established test of four face-editing methods. Two replace the person’s face and two change facial movements or expressions. The c23 version uses compressed video.",
-      "generators": {"Deepfakes": {"suite": "swap"}, "FaceSwap": {"suite": "swap"}, "Face2Face": {"suite": "reenact", "year": 2016, "source": "https://vcai.mpi-inf.mpg.de/projects/MZ/Papers/CVPR2016_FF/page.html"}, "NeuralTextures": {"suite": "reenact", "year": 2019, "source": "https://arxiv.org/abs/1904.12356"}}
+      "description": "An established test of four face-editing methods on real recorded videos. Two replace the person’s face and two change facial movements or expressions. The c23 version uses compressed video.",
+      "generators": {
+        "Deepfakes": {"suite": "swap", "scope": "core"},
+        "FaceSwap": {"suite": "swap", "scope": "core"},
+        "Face2Face": {"suite": "reenact", "scope": "core", "year": 2016, "source": "https://vcai.mpi-inf.mpg.de/projects/MZ/Papers/CVPR2016_FF/page.html"},
+        "NeuralTextures": {"suite": "reenact", "scope": "core", "year": 2019, "source": "https://arxiv.org/abs/1904.12356"}
+      }
     },
     "faceshifter": {
       "name": "FaceShifter extension", "year": 2020, "source": "https://github.com/ondyari/FaceForensics#changelog",
       "description": "Tests a different face-swapping method on FaceForensics++ footage. This helps show whether performance carries over beyond the four methods in the main panel.",
-      "generators": {"FaceShifter": {"suite": "swap", "year": 2019, "source": "https://arxiv.org/abs/1912.13457"}}
+      "generators": {"FaceShifter": {"suite": "swap", "scope": "core", "year": 2019, "source": "https://arxiv.org/abs/1912.13457"}}
     },
     "celebdf_v2": {
-      "name": "Celeb-DF v2", "year": 2020, "source": "https://openaccess.thecvf.com/content_CVPR_2020/html/Li_Celeb-DF_A_Large-Scale_Challenging_Dataset_for_DeepFake_Forensics_CVPR_2020_paper.html",
+      "name": "Celeb-DF v2", "year": 2020, "source": "https://openaccess.thecvf.com/content/CVPR_2020/html/Li_Celeb-DF_A_Large-Scale_Challenging_Dataset_for_DeepFake_Forensics_CVPR_2020_paper.html",
       "description": "Tests face swaps in celebrity videos against genuine celebrity and YouTube clips. This is a check on whether a detector transfers to a different collection of footage.",
-      "generators": {"celebdf_v2": {"suite": "swap", "name": "Celeb-DF synthesis"}}
+      "generators": {"celebdf_v2": {"suite": "swap", "scope": "core", "name": "Celeb-DF synthesis"}}
     },
     "google_dfd": {
       "name": "Google DFD", "year": 2019, "source": "https://research.google/blog/contributing-data-to-deepfake-detection-research/",
       "description": "Compares genuine recordings with deepfakes from Google and Jigsaw’s dataset. This provides another source of footage and manipulations for checking transfer.",
-      "generators": {"google_dfd": {"suite": "dataset", "name": "DFD manipulation pipeline"}}
+      "generators": {"google_dfd": {"suite": "dataset", "scope": "core", "name": "DFD manipulation pipeline"}}
     },
     "df40_14": {
       "name": "DF40 · 14 generators", "year": 2024, "source": "https://github.com/YZY-stack/DF40",
-      "description": "Tests a mix of 14 face-swapping and reenactment methods so weak results on one generator stay visible. The local panel uses genuine FaceForensics++ clips as references, so differences between collections can also affect the scores.",
+      "description": "Tests 8 face-swapping methods on real footage (in-scope) plus 6 single-image talking-head or commercial avatar generators (tagged out-of-scope synthesis). The local panel uses genuine FaceForensics++ clips as references, so collection shifts can also affect scores.",
       "generators": {
-        "BlendFace": {"suite": "swap", "year": 2023}, "DeepFaceLab": {"suite": "swap"}, "FSGAN": {"suite": "swap", "year": 2019}, "FaceDancer": {"suite": "swap", "year": 2023},
-        "InSwapper": {"suite": "swap"}, "MobileSwap": {"suite": "swap"}, "SimSwap": {"suite": "swap", "year": 2020, "source": "https://github.com/neuralchen/SimSwap"},
-        "UniFace": {"suite": "swap", "year": 2022, "source": "https://www.ecva.net/papers/eccv_2022/papers_ECCV/papers/136750053.pdf"},
-        "HeyGen": {"suite": "reenact"}, "HyperReenact": {"suite": "reenact", "year": 2023}, "MCNet": {"suite": "reenact", "year": 2023},
-        "OneShot": {"suite": "reenact", "year": 2021}, "SadTalker": {"suite": "reenact", "year": 2023}, "TPSM": {"suite": "reenact", "year": 2022, "source": "https://arxiv.org/abs/2203.14367"}
+        "BlendFace": {"suite": "swap", "scope": "core", "year": 2023},
+        "DeepFaceLab": {"suite": "swap", "scope": "core"},
+        "FSGAN": {"suite": "swap", "scope": "core", "year": 2019},
+        "FaceDancer": {"suite": "swap", "scope": "core", "year": 2023},
+        "InSwapper": {"suite": "swap", "scope": "core"},
+        "MobileSwap": {"suite": "swap", "scope": "core"},
+        "SimSwap": {"suite": "swap", "scope": "core", "year": 2020, "source": "https://github.com/neuralchen/SimSwap"},
+        "UniFace": {"suite": "swap", "scope": "core", "year": 2022, "source": "https://www.ecva.net/papers/eccv_2022/papers_ECCV/papers/136750053.pdf"},
+        "HeyGen": {"suite": "reenact", "scope": "out_of_scope_synthesis"},
+        "HyperReenact": {"suite": "reenact", "scope": "out_of_scope_synthesis", "year": 2023},
+        "MCNet": {"suite": "reenact", "scope": "out_of_scope_synthesis", "year": 2023},
+        "OneShot": {"suite": "reenact", "scope": "out_of_scope_synthesis", "year": 2021},
+        "SadTalker": {"suite": "reenact", "scope": "out_of_scope_synthesis", "year": 2023},
+        "TPSM": {"suite": "reenact", "scope": "out_of_scope_synthesis", "year": 2022, "source": "https://arxiv.org/abs/2203.14367"}
       }
     },
     "thb_6": {
       "name": "TalkingHeadBench · 6 generators", "year": 2025, "source": "https://arxiv.org/abs/2505.24866",
-      "description": "Tests whether a detector recognizes synthetic talking heads from six portrait animation systems. Some use driving audio and others use driving video. HoSTBench judges the video here.",
+      "description": "Out-of-scope synthesis check: tests six single-image portrait animation systems. Kept for diagnostic reference rather than the core edited-real-video metric.",
       "generators": {
-        "AniPortraitAudio": {"suite": "portrait", "year": 2024, "name": "AniPortrait (audio-driven)"},
-        "AniPortraitVideo": {"suite": "portrait", "year": 2024, "name": "AniPortrait (video-driven)"},
-        "EmoPortrait": {"suite": "portrait", "year": 2024}, "Hallo": {"suite": "portrait", "year": 2024},
-        "Hallo2": {"suite": "portrait", "year": 2024, "source": "https://arxiv.org/abs/2410.07718"},
-        "LivePortrait": {"suite": "portrait", "year": 2024}
+        "AniPortraitAudio": {"suite": "portrait", "scope": "out_of_scope_synthesis", "year": 2024, "name": "AniPortrait (audio-driven)"},
+        "AniPortraitVideo": {"suite": "portrait", "scope": "out_of_scope_synthesis", "year": 2024, "name": "AniPortrait (video-driven)"},
+        "EmoPortrait": {"suite": "portrait", "scope": "out_of_scope_synthesis", "year": 2024},
+        "Hallo": {"suite": "portrait", "scope": "out_of_scope_synthesis", "year": 2024},
+        "Hallo2": {"suite": "portrait", "scope": "out_of_scope_synthesis", "year": 2024, "source": "https://arxiv.org/abs/2410.07718"},
+        "LivePortrait": {"suite": "portrait", "scope": "out_of_scope_synthesis", "year": 2024}
       }
     },
     "lipsync_a": {
       "name": "LipSync-A", "year": null,
-      "description": "Tests whether a detector catches LatentSync edits that change how the mouth moves. The local sample has real and edited pairs with clip labels. Exact edit times are unavailable.",
-      "generators": {"LatentSync": {"suite": "lip", "year": 2024, "source": "https://arxiv.org/abs/2412.09262"}}
+      "description": "Tests whether a detector catches LatentSync edits that change how the mouth moves in real recordings. The local sample has real and edited pairs with clip labels. Exact edit times are unavailable.",
+      "generators": {"LatentSync": {"suite": "lip", "scope": "core", "year": 2024, "source": "https://arxiv.org/abs/2412.09262"}}
     },
     "lavdf": {
       "name": "LAV-DF", "year": 2022, "source": "https://arxiv.org/abs/2204.06228",
-      "description": "Tests edits to short parts of a recording. This sample includes genuine clips, video-only edits, and edits to both tracks. Timing labels let us check where the edit happened.",
-      "generators": {"visual": {"suite": "local", "name": "Visual edit"}, "joint": {"suite": "joint", "name": "Joint edit"}}
+      "description": "Tests edits to short parts of a recording with verified timing labels. The visual-only edit split is in-scope; the joint audio+video split is tagged out-of-scope audio for historical AV reference.",
+      "generators": {
+        "visual": {"suite": "local", "scope": "core", "name": "Visual edit"},
+        "joint": {"suite": "joint", "scope": "out_of_scope_audio", "name": "Joint edit"}
+      }
     },
     "stress25": {
       "name": "Stress25", "year": null,
-      "description": "Tests 25 source recordings with three versions of each edit: LatentSync changes the mouth, F5-TTS changes the speech, and a third version changes both. This checks whether the detector flags the right track on the same underlying footage.",
+      "description": "Tests 25 source recordings with localized edits: LatentSync visual mouth edits (~1 s, in-scope), plus parked F5-TTS audio-only and joint versions kept for historical AV comparison.",
       "generators": {
-        "F5-TTS": {"suite": "speech", "year": 2024, "source": "https://arxiv.org/abs/2410.06885"},
-        "LatentSync": {"suite": "lip", "year": 2024, "source": "https://arxiv.org/abs/2412.09262"},
-        "LatentSync+F5-TTS": {"suite": "joint", "components": ["LatentSync", "F5-TTS"], "name": "LatentSync + F5-TTS", "year": 2024}
+        "F5-TTS": {"suite": "speech", "scope": "out_of_scope_audio", "year": 2024, "source": "https://arxiv.org/abs/2410.06885"},
+        "LatentSync": {"suite": "lip", "scope": "core", "year": 2024, "source": "https://arxiv.org/abs/2412.09262"},
+        "LatentSync+F5-TTS": {"suite": "joint", "scope": "out_of_scope_audio", "components": ["LatentSync", "F5-TTS"], "name": "LatentSync + F5-TTS", "year": 2024}
       }
     }
   }

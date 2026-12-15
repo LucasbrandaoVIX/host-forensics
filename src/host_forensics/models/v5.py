@@ -11,10 +11,13 @@ def mean_valid(x, mask):
     return (x * mask).sum() / mask.sum().clamp_min(1)
 
 
+VISION_ENCODER = "facebook/dinov3-vitl16-pretrain-lvd1689m"
+SPEECH_ENCODER = "microsoft/wavlm-large"
 ENCODERS = {
-    "facebook/dinov3-vitl16-pretrain-lvd1689m": "ea8dc2863c51be0a264bab82070e3e8836b02d51",
-    "microsoft/wavlm-large": "c1423ed94bb01d80a3f5ce5bc39f6026a0f4828c",
+    VISION_ENCODER: "ea8dc2863c51be0a264bab82070e3e8836b02d51",
+    SPEECH_ENCODER: "c1423ed94bb01d80a3f5ce5bc39f6026a0f4828c",
 }
+VISUAL_ENCODERS = {VISION_ENCODER: ENCODERS[VISION_ENCODER]}
 TAP_LAYERS = (6, 12, 18, 24)
 
 
@@ -59,22 +62,24 @@ def _inject_top_lora(root: nn.Module, block_paths: list[str], proj_names: tuple[
 
 
 class Frozen(nn.Module):
-    def __init__(self, vision_chunk=256, lora_rank=0, lora_blocks=4):
+    def __init__(self, vision_chunk=256, lora_rank=0, lora_blocks=4, visual_only=False):
         super().__init__()
-        self.vision = encoder("facebook/dinov3-vitl16-pretrain-lvd1689m")
-        self.speech = encoder("microsoft/wavlm-large")
+        self.visual_only = visual_only
+        self.vision = encoder(VISION_ENCODER)
+        self.speech = None if visual_only else encoder(SPEECH_ENCODER)
         self.vision_chunk = vision_chunk
         self.lora_rank = lora_rank
         if lora_rank > 0:
             v_blocks = [f"model.layer.{i}.attention" for i in range(24 - lora_blocks, 24)]
-            # WavLM attention reads q/k/v .weight/.bias directly; adapt its FFN layers cleanly instead.
-            a_blocks = [f"encoder.layers.{i}.feed_forward" for i in range(24 - lora_blocks, 24)]
             _inject_top_lora(self.vision, v_blocks, ("q_proj", "k_proj", "v_proj", "o_proj"), lora_rank)
-            _inject_top_lora(self.speech, a_blocks, ("intermediate_dense", "output_dense"), lora_rank)
+            if self.speech is not None:
+                # WavLM attention reads q/k/v .weight/.bias directly; adapt its FFN layers cleanly instead.
+                a_blocks = [f"encoder.layers.{i}.feed_forward" for i in range(24 - lora_blocks, 24)]
+                _inject_top_lora(self.speech, a_blocks, ("intermediate_dense", "output_dense"), lora_rank)
         self.register_buffer("mean", torch.tensor([.485, .456, .406])[None, :, None, None])
         self.register_buffer("std", torch.tensor([.229, .224, .225])[None, :, None, None])
 
-    def forward(self, frames, wave, mask, depth_weights=None):
+    def forward(self, frames, wave=None, mask=None, depth_weights=None):
         grad_ctx = torch.enable_grad() if (self.lora_rank > 0 and self.training) else torch.no_grad()
         with grad_ctx:
             b, t = frames.shape[:2]
@@ -95,6 +100,10 @@ class Frozen(nn.Module):
                 else:
                     feats.append(torch.stack(taps, 1))
                 del out
+            vis = (torch.cat(feats).view(b, t, 256, 1024) if w_d is not None
+                   else torch.cat(feats).view(b, t, len(TAP_LAYERS), 256, 1024))
+            if self.visual_only or self.speech is None:
+                return vis, None
             count = mask.sum(-1, keepdim=True).clamp_min(1)
             wav = (wave - (wave * mask).sum(-1, keepdim=True) / count) * mask
             wav = wav / ((wav.square().sum(-1, keepdim=True) / count).sqrt() + 1e-5)
@@ -105,9 +114,7 @@ class Frozen(nn.Module):
                 F.adaptive_avg_pool1d(aud[idx].transpose(1, 2), 80).transpose(1, 2)
                 for idx in TAP_LAYERS
             ], 1)
-            if w_d is not None:
-                return torch.cat(feats).view(b, t, 256, 1024), speech
-            return torch.cat(feats).view(b, t, len(TAP_LAYERS), 256, 1024), speech
+            return vis, speech
 
 
 def _srm_kernels():
@@ -302,14 +309,15 @@ class Timeline(nn.Module):
 
 class HoSTV5(nn.Module):
     def __init__(self, width=256, mode="paired", fast=True, vision_chunk=256,
-                 lora_rank=0, dual_host=False):
+                 lora_rank=0, dual_host=False, visual_only=False):
         super().__init__()
-        self.frozen = Frozen(vision_chunk=vision_chunk, lora_rank=lora_rank)
+        self.visual_only = visual_only
+        self.frozen = Frozen(vision_chunk=vision_chunk, lora_rank=lora_rank, visual_only=visual_only)
         self.fast = fast
         self.lora_rank = lora_rank
         self.dual_host = dual_host
         self.depth = nn.Parameter(torch.zeros(len(TAP_LAYERS)))
-        self.speech_depth = nn.Parameter(torch.zeros(len(TAP_LAYERS)))
+        self.speech_depth = None if visual_only else nn.Parameter(torch.zeros(len(TAP_LAYERS)))
         self.ref = Reference(width, mode, dual_host=dual_host)
         self.down = nn.Sequential(nn.LayerNorm(1024), nn.Linear(1024, width))
 
@@ -325,7 +333,7 @@ class HoSTV5(nn.Module):
         self.vis_proj = nn.Sequential(nn.LayerNorm(1024), nn.Linear(1024, 128))
         self.mouth = Mouth()
         self.video = Timeline(640, width)
-        self.audio = Timeline(1024, width)
+        self.audio = None if visual_only else Timeline(1024, width)
         axis = torch.arange(16) * 16 + 8
         self.register_buffer("grid", torch.cartesian_prod(axis, axis).flip(-1).float())
 
@@ -333,7 +341,8 @@ class HoSTV5(nn.Module):
         super().train(mode)
         # Keep pretrained backbone norms/dropouts in eval mode even when LoRA adapters train.
         self.frozen.vision.eval()
-        self.frozen.speech.eval()
+        if self.frozen.speech is not None:
+            self.frozen.speech.eval()
         self.frozen.training = mode
         return self
 
@@ -352,8 +361,7 @@ class HoSTV5(nn.Module):
     def forward(self, batch):
         rgb = batch["context"].permute(0, 1, 4, 2, 3).float() / 255.0
         b, t = rgb.shape[:2]
-        z, speech = self.frozen(rgb, batch["audio"], batch["amask"], depth_weights=self.depth)
-        a = (speech * self.speech_depth.softmax(0).view(1, -1, 1, 1)).sum(1)
+        z, speech = self.frozen(rgb, batch.get("audio"), batch.get("amask"), depth_weights=self.depth)
         idx = torch.linspace(0, batch["valid"].shape[1] - 1, t, device=z.device).round().long()
         context_mask = batch["valid"][:, idx]
         regions, ref = masks(batch["track"], self.grid, batch["visible"][:, idx])
@@ -375,9 +383,19 @@ class HoSTV5(nn.Module):
             vm = batch["valid"].bool()
         else:
             vm = F.interpolate(batch["valid"][:, None].float(), size=80, mode="nearest")[:, 0].bool()
-        am = batch["amask"].view(b, 80, 800).any(-1)
         video = self.video(torch.cat([low, fast], 1), vm)
-        audio = self.audio(a.transpose(1, 2), am)
+        if self.visual_only or self.audio is None:
+            am = torch.zeros_like(vm)
+            audio = (
+                video[0].new_full(video[0].shape, -1e4),
+                video[1].new_full(video[1].shape, -1e4),
+                video[2].new_zeros(video[2].shape),
+                torch.zeros_like(video[3]),
+            )
+        else:
+            a = (speech * self.speech_depth.softmax(0).view(1, -1, 1, 1)).sum(1)
+            am = batch["amask"].view(b, 80, 800).any(-1)
+            audio = self.audio(a.transpose(1, 2), am)
         return dict(
             score=torch.stack([video[0], audio[0]], 1),
             logits=torch.stack([video[1], audio[1]], 1),
@@ -453,18 +471,43 @@ def conformal_quantile(values, target_far=0.05):
     return float(ordered[k - 1])
 
 
-def fit_calibration(scores, has_valid, vis_labels, aud_labels, target_far=0.05, spread_floor=0.25):
+def fit_calibration(scores, has_valid, vis_labels, aud_labels=None, target_far=0.05,
+                    spread_floor=0.25, visual_only=False):
     """Fit verified-only per-track conformal cutoffs plus a symmetric joint AV shift.
 
-    Strictly excludes unverified tracks (e.g., TalkLip audio == -1) from audio/AV calibration
-    so an unverified audio tail can never suppress visual detection.
+    When visual_only=True, calibrates strictly on verified genuine visual tracks without
+    requiring audio labels or audio streams. Otherwise strictly excludes unverified tracks
+    (e.g., TalkLip audio == -1) from audio/AV calibration.
     """
     scores = np.asarray(scores, dtype=np.float64)
     has_valid = np.asarray(has_valid, dtype=bool)
     vis_labels = np.asarray(vis_labels)
-    aud_labels = np.asarray(aud_labels)
 
     vis_ok = (vis_labels == 0) & has_valid[:, 0]
+    if visual_only:
+        if vis_ok.sum() < 20:
+            raise ValueError(f"Insufficient verified genuine visual calibration clips: vis={int(vis_ok.sum())}")
+        vis_center = float(scores[vis_ok, 0].mean())
+        vis_spread = max(float(scores[vis_ok, 0].std()), spread_floor)
+        z_vis = (scores[vis_ok, 0] - vis_center) / vis_spread
+        visual_q = conformal_quantile(z_vis, target_far)
+        return dict(
+            schema="v5.3_visual_only",
+            visual_only=True,
+            center=[vis_center, 0.0],
+            spread=[vis_spread, 1.0],
+            visual=visual_q,
+            audio=0.0,
+            delta_av=0.0,
+            visual_av=visual_q,
+            audio_av=0.0,
+            n_visual=int(vis_ok.sum()),
+            n_audio=0,
+            n_av=0,
+            target_far=float(target_far),
+        )
+
+    aud_labels = np.asarray(aud_labels)
     aud_ok = (aud_labels == 0) & has_valid[:, 1]
     av_ok = vis_ok & aud_ok
 
