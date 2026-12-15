@@ -79,7 +79,7 @@ python3 scripts/hostbench.py --serve
 python3 scripts/hostbench.py
 ```
 
-The dashboard defaults to **Muted video (active scope)** filtered to **In-scope: edited real video** (`8` panels, `18` generators, `915` edited clips), sorted by **AUROC**, with **Recall**, **Worst FAR (5% ref)**, and **Visual tAP (50/75/95)** shown side by side. Out-of-scope synthesis (`thb_6`, 6 `df40_14` generators) and archived audio+video results remain accessible via the `Scope` and `Input` selectors.
+The dashboard defaults to **Muted video (active scope)** filtered to **In-scope: edited real video** (`8` panels, `18` generators, `915` edited clips), sorted by **AUROC**, with **Grade** (`A–F`, `0–100`, combining AUROC and balanced accuracy), **Recall**, and **Visual tAP (50/75/95)** shown side by side. Per-benchmark false-alarm counts remain accessible by expanding any model row. Out-of-scope synthesis (`thb_6`, 6 `df40_14` generators) and archived audio+video results remain accessible via the `Scope` and `Input` selectors.
 
 ## Adding External Visual Baselines & Future v2 Lock
 

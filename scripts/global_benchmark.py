@@ -93,16 +93,18 @@ def main(argv=None):
             print("Smoke test only. Do not rank models.")
         else:
             print(f"Scope: {args.scope}")
-            print("model / policy / mode     macro AUROC    macro recall    worst FAR (5% ref)    visual tAP(50/75/95)")
+            print("model / policy / mode     grade     macro AUROC    macro recall    visual tAP(50/75/95)")
             for name, record in summary["models"].items():
                 for policy, modes in record["results"].items():
                     for mode, metrics in modes.items():
                         if args.scope == "core" and mode == "av":
                             continue
+                        g = metrics.get("grade")
+                        gstr = f"{g['letter']} ({g['score']:.0f})" if g else "—"
                         tvis = (metrics.get("temporal_visual") or {}).get("mean_map_50_75_95")
                         tstr = f"{tvis:.2%}" if tvis is not None else "—"
-                        print(f"{name} / {policy} / {mode}   {metrics['macro_auroc']:.2%}   "
-                              f"{metrics['macro_recall']:.2%}   {metrics['worst_far']:.2%}   {tstr}")
+                        print(f"{name} / {policy} / {mode}   {gstr:7s}   {metrics['macro_auroc']:.2%}   "
+                              f"{metrics['macro_recall']:.2%}   {tstr}")
         print(f"Saved {len(summary['models'])} model reports to {args.out}")
 
 

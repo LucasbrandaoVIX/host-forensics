@@ -220,6 +220,8 @@ def test_leaderboard_ranks_by_auroc_reports_far_softly_and_separates_calibration
     status = dict(state="finished", updated="now", jobs=dict.fromkeys(exports, "scored"))
     md = render(report, plan, status, {})
     assert "## Visual leaderboard (in-scope edited real video)" in md
+    assert "| Rank | Model | Grade | AUROC | Recall |" in md
+    assert "Worst FAR" not in md
     assert "## Visual temporal localization (secondary task)" in md
     assert "## Archived audiovisual reference (out of active scope)" in md
     assert "Visual tAP (50/75/95)" in md

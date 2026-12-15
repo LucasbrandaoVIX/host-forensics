@@ -22,6 +22,12 @@ main{padding:26px 0 60px} section{margin-top:25px}.status{border:1px solid var(-
 .scope-badge{display:inline-block;margin-left:7px;padding:2px 7px;border-radius:99px;font-size:.71rem;font-weight:600;vertical-align:middle;background:var(--soft);color:var(--accent)}
 .scope-badge.oos{background:#f3e5dd;color:#8c361b}
 .scope-badge.mixed{background:#efe9d5;color:#7a5612}
+.grade-pill{display:inline-flex;align-items:center;gap:6px;padding:2px 8px;border-radius:99px;font:650 .8rem ui-monospace,monospace}
+.grade-A{background:#d7f1e3;color:#0e583b}
+.grade-B{background:#dfeee9;color:#145d50}
+.grade-C{background:#f4ebd0;color:#7a5612}
+.grade-D{background:#f5dfd0;color:#8d4513}
+.grade-F{background:#f4d8d4;color:#8c241b}
 @media(max-width:600px){.wrap{width:calc(100% - 28px)}header{padding:25px 0}#coverage{gap:12px}.controls label{flex:1 1 125px}.controls input{width:100%}th,td{padding:.55rem .65rem}}
 </style>
 </head>
@@ -46,7 +52,7 @@ main{padding:26px 0 60px} section{margin-top:25px}.status{border:1px solid var(-
 <button class="secondary" id="reset" type="button">Reset filters</button>
 </div>
 <div class="table-frame"><table aria-label="Model leaderboard"><thead id="head"></thead><tbody id="models"></tbody></table></div>
-<p class="foot muted">Default view filters to in-scope edited real videos and sorts by AUROC. The 5% false-alarm rate is highlighted as a reference guideline, not a strict pass/fail cutoff—click any column header to sort by AUROC, Recall, or Worst FAR. Filters average selected generators within each panel, then weight panels equally.</p>
+<p class="foot muted">Default view filters to in-scope edited real videos and sorts by AUROC. <strong>Grade</strong> (A–F, 0–100) blends AUROC and balanced accuracy (recall + genuine accuracy) so false alarms are reflected smoothly without one outlier panel dominating. Click any column header to sort; expand any model for per-benchmark false-alarm counts.</p>
 </section>
 <section aria-labelledby="catalog-title">
 <div class="bar"><div><h2 id="catalog-title">Benchmark catalog</h2><p id="catalog-count" class="muted"></p></div>
@@ -60,10 +66,10 @@ main{padding:26px 0 60px} section{margin-top:25px}.status{border:1px solid var(-
 <section aria-labelledby="reading-scores">
 <div class="bar"><div><h2 id="reading-scores">How to read the scores</h2><p class="muted">Active scope: visual-only AI manipulations inside real recorded human videos (swaps, reenactment, lip-sync).</p></div></div>
 <dl class="guide-grid">
-  <div><dt>AUROC · Primary detection ranking</dt>
-    <dd>How well the detector ranks edited clips above genuine clips across all thresholds (50% = chance, 100% = perfect). Reported per generator and averaged equally across selected benchmarks.</dd></div>
-  <div><dt>Recall &amp; Worst FAR · Operating-point stability</dt>
-    <dd>How many edits are caught at one frozen cutoff calibrated on independent genuine videos. The <strong>5% FAR</strong> level is highlighted as a practical reference guideline, not a strict pass/fail rejection rule.</dd></div>
+  <div><dt>Grade (A–F · 0–100) · Overall detection quality</dt>
+    <dd>Combines ranking quality (<code>AUROC</code>) and operating accuracy (<code>Balanced Accuracy</code> = average of edit recall and genuine accuracy <code>1 − Mean FAR</code>). <code>A ≥ 90</code>, <code>B ≥ 80</code>, <code>C ≥ 70</code>, <code>D ≥ 60</code>, <code>F &lt; 60</code>. Hover over any grade to see balanced accuracy and mean FAR.</dd></div>
+  <div><dt>AUROC &amp; Recall · Separation and catch rate</dt>
+    <dd><strong>AUROC</strong> measures ranking across all thresholds (50% = chance, 100% = perfect). <strong>Recall</strong> shows how many edits are caught at one frozen cutoff calibrated on independent genuine videos.</dd></div>
   <div><dt>Visual tAP · Secondary temporal localization</dt>
     <dd>Mean temporal average precision across IoU 0.50, 0.75, and 0.95 on datasets with verified edit intervals (<code>LAV-DF</code> visual, <code>Stress-25</code> LatentSync). Spatial pixel masks are evaluated separately where mask ground truth exists.</dd></div>
 </dl>
@@ -156,6 +162,18 @@ function panelTemporalAp(model, panelId) {
     return (ap["0.50"] + ap["0.75"] + ap["0.95"]) / 3;
   return null;
 }
+function gradeFrom(auc, recall, meanFar) {
+  if (!Number.isFinite(auc) || !Number.isFinite(recall) || !Number.isFinite(meanFar)) return null;
+  const balAcc = 0.5 * (recall + (1 - meanFar));
+  const score = 100 * (0.5 * auc + 0.5 * balAcc);
+  const letter = score >= 90 ? "A" : score >= 80 ? "B" : score >= 70 ? "C" : score >= 60 ? "D" : "F";
+  return {letter, score, balAcc, meanFar};
+}
+function renderGrade(g) {
+  if (!g) return "—";
+  const tip = `Score ${g.score.toFixed(1)}/100 · Balanced Acc ${percent(g.balAcc)} · Mean FAR ${percent(g.meanFar)}`;
+  return `<span class="grade-pill grade-${g.letter}" title="${esc(tip)}">${g.letter} <span>${Math.round(g.score)}</span></span>`;
+}
 function aggregate(model, rows) {
   if (!rows.length || !model) return null;
   const byPanel = new Map();
@@ -166,10 +184,12 @@ function aggregate(model, rows) {
     byPanel.get(row.panel).push(score);
   }
   const panels = [...byPanel.values()];
+  const recall = mean(panels.map(values => mean(values.map(m => m.recall))));
+  const auc = mean(panels.map(values => mean(values.map(m => m.auroc))));
+  const meanFar = mean(panels.map(values => values[0].far));
+  const gradeObj = gradeFrom(auc, recall, meanFar);
   const taps = [...byPanel.keys()].map(id => panelTemporalAp(model, id)).filter(Number.isFinite);
-  return {recall:mean(panels.map(values => mean(values.map(m => m.recall)))),
-          auc:mean(panels.map(values => mean(values.map(m => m.auroc)))),
-          far:Math.max(...panels.map(values => values[0].far)),
+  return {recall, auc, meanFar, grade:gradeObj?.score ?? null, gradeObj,
           tap:taps.length ? mean(taps) : null};
 }
 function selectedCells() {
@@ -202,8 +222,8 @@ function modelDetails(model, rows) {
     ${av ? '<th class="num">Exact track attribution</th>' : ""}</tr></thead><tbody>${lines}</tbody></table></div>`;
 }
 function modelTable(rows, categories) {
-  const titles = {name:"Model",auc:"AUROC",recall:"Recall",far:"Worst FAR (5% ref)",tap:"Visual tAP",status:"Run status"};
-  const keys = ["name","auc","recall","far","tap",...categories,"status"];
+  const titles = {name:"Model",grade:"Grade",auc:"AUROC",recall:"Recall",tap:"Visual tAP",status:"Run status"};
+  const keys = ["name","grade","auc","recall","tap",...categories,"status"];
   const header = key => {
     const active = sort.key === key;
     const direction = sort.direction < 0 ? "descending" : "ascending";
@@ -230,8 +250,8 @@ function modelTable(rows, categories) {
     const open = openModels.has(r.name);
     const alias = data.aliases[r.name] ? '<span class="alias">calibration variant</span>' : "";
     return `<tr><th scope="row"><button class="row-toggle" type="button" data-model="${esc(r.name)}" aria-expanded="${open}" aria-controls="model-${i}"><span aria-hidden="true">${open ? "▾" : "▸"}</span>${esc(r.name)}</button>${alias}</th>
+      <td class="num">${renderGrade(r.stats?.gradeObj)}</td>
       <td class="num primary"${heat(r.stats?.auc)}>${percent(r.stats?.auc)}</td><td class="num"${heat(r.stats?.recall)}>${percent(r.stats?.recall)}</td>
-      <td class="num ${r.stats?.far > .05 ? "bad" : ""}">${percent(r.stats?.far)}</td>
       <td class="num">${percent(r.stats?.tap)}</td>
       ${categories.map(key => `<td class="num"${heat(r.columns[key])}>${percent(r.columns[key])}</td>`).join("")}<td class="muted">${esc(r.status)}</td></tr>
       <tr id="model-${i}" class="detail"${open ? "" : " hidden"}><td colspan="${keys.length}">${open ? modelDetails(r.model, rows) : ""}</td></tr>`;
@@ -275,7 +295,7 @@ function render() {
   el("columns").innerHTML = '<legend>Suite columns (AUROC)</legend>' + categories.map(key =>
     `<label><input type="checkbox" value="${key}" ${chosenColumns.has(key) ? "checked" : ""}> ${esc(data.suites[key])}</label>`).join("");
   const shown = categories.filter(key => chosenColumns.has(key) && rows.some(row => row.suite === key));
-  if (!["name","auc","recall","far","tap","status",...shown].includes(sort.key)) sort = {key:"auc",direction:-1};
+  if (!["name","grade","auc","recall","tap","status",...shown].includes(sort.key)) sort = {key:"auc",direction:-1};
   const scopeText = val("scopeFilter") ? ((data.scopes && data.scopes[val("scopeFilter")]) || val("scopeFilter")) : "All scopes";
   el("scope").textContent = `${scopeText} · ${suite ? data.suites[suite] : "All manipulation suites"} · ${rows.length} cases · ${number(rows.reduce((n,r)=>n+r.positive,0))} edited entries`;
   modelTable(rows, shown);
@@ -364,7 +384,7 @@ el("head").addEventListener("click", event => {
   const button = event.target.closest("[data-sort]");
   if (button) {
     const key = button.dataset.sort;
-    sort = {key, direction: sort.key === key ? -sort.direction : ["name","far","status"].includes(key) ? 1 : -1};
+    sort = {key, direction: sort.key === key ? -sort.direction : ["name","status"].includes(key) ? 1 : -1};
     rerenderAndFocus("head", `[data-sort="${key}"]`);
   }
 });

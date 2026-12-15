@@ -7,7 +7,7 @@ from host_forensics.metrics.evaluation import compute_auroc, _single_track_ap
 
 from .policy import decide, fit
 from .runner import validate_export
-from .scope import CORE_SCOPE, cell_scope, filter_visual_summary, load_catalog, panel_scope_status, row_in_scope
+from .scope import CORE_SCOPE, cell_scope, detection_grade, filter_visual_summary, load_catalog, panel_scope_status, row_in_scope
 
 
 def binary(y, scores, flags):
@@ -140,7 +140,9 @@ def summarize(lock, result, scope=CORE_SCOPE, catalog=None):
                     summary["macro_auroc"] = active_agg["macro_auroc"]
                     summary["macro_recall"] = active_agg["macro_recall"]
                     summary["macro_eer"] = active_agg["macro_eer"]
+                    summary["mean_far"] = active_agg["mean_far"]
                     summary["worst_far"] = active_agg["worst_far"]
+                    summary["grade"] = active_agg["grade"]
                     summary["above_5pct_far"] = active_agg["above_5pct_far"]
                     summary["over_budget"] = active_agg["above_5pct_far"]
                     summary["temporal_visual"] = active_agg["temporal_visual"]
@@ -148,7 +150,9 @@ def summarize(lock, result, scope=CORE_SCOPE, catalog=None):
                 else:
                     for metric in ("macro_auroc", "macro_recall", "macro_eer"):
                         summary[metric] = float(np.mean([p[metric] for p in panels.values()]))
+                    summary["mean_far"] = float(np.mean([p["far"] for p in panels.values()]))
                     summary["worst_far"] = max(p["far"] for p in panels.values())
+                    summary["grade"] = detection_grade(summary["macro_auroc"], summary["macro_recall"], summary["mean_far"])
                     summary["above_5pct_far"] = list(summary["over_budget"])
             record["results"][policy_name][mode] = summary
     return record

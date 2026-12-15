@@ -75,6 +75,27 @@ def row_in_scope(row, scope=CORE_SCOPE, catalog=None):
     return cell_scope(row["panel"], row["generator"], catalog) == scope
 
 
+def detection_grade(auroc, recall, mean_far):
+    """Return an intuitive A-F grade and 0-100 score combining AUROC and balanced accuracy."""
+    if auroc is None or recall is None or mean_far is None:
+        return None
+    bal_acc = 0.5 * (float(recall) + (1.0 - float(mean_far)))
+    score = 100.0 * (0.5 * float(auroc) + 0.5 * bal_acc)
+    letter = (
+        "A" if score >= 90.0 else
+        "B" if score >= 80.0 else
+        "C" if score >= 70.0 else
+        "D" if score >= 60.0 else
+        "F"
+    )
+    return dict(
+        letter=letter,
+        score=round(score, 1),
+        balanced_accuracy=bal_acc,
+        mean_far=float(mean_far),
+    )
+
+
 def filter_visual_summary(visual_summary, scope=CORE_SCOPE, catalog=None):
     """Recompute macro AUROC, recall, EER, FAR, and temporal summaries on `scope` cells."""
     cat = load_catalog(catalog)
@@ -139,14 +160,22 @@ def filter_visual_summary(visual_summary, scope=CORE_SCOPE, catalog=None):
             mean_map_30_70=float(sum(vals_30) / len(vals_30)) if vals_30 else None,
         )
 
+    macro_auroc = float(sum(aucs) / len(aucs)) if aucs else None
+    macro_recall = float(sum(recs) / len(recs)) if recs else None
+    macro_eer = float(sum(eers) / len(eers)) if eers else None
+    mean_far = float(sum(fars) / len(fars)) if fars else None
+    grade = detection_grade(macro_auroc, macro_recall, mean_far)
+
     return dict(
         scope=scope or "all",
         panel_count=len(panels_out),
         generator_count=sum(len(p["generators"]) for p in panels_out.values()),
-        macro_auroc=float(sum(aucs) / len(aucs)) if aucs else None,
-        macro_recall=float(sum(recs) / len(recs)) if recs else None,
-        macro_eer=float(sum(eers) / len(eers)) if eers else None,
+        macro_auroc=macro_auroc,
+        macro_recall=macro_recall,
+        macro_eer=macro_eer,
+        mean_far=mean_far,
         worst_far=max(fars) if fars else None,
+        grade=grade,
         above_5pct_far=above_5pct,
         over_budget=above_5pct,
         temporal_visual=temporal_summary,

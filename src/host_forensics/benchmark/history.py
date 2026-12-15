@@ -5,7 +5,7 @@ import math
 import numpy as np
 
 from .report import paired_auroc, paired_recall, summarize
-from .scope import CORE_SCOPE, load_catalog, row_in_scope
+from .scope import CORE_SCOPE, detection_grade, load_catalog, row_in_scope
 
 
 def resampled_recall(lock, baseline, challenger, draws=2000, scope=CORE_SCOPE, catalog=None):
@@ -129,6 +129,15 @@ def render(report, plan, status, overlap):
     def fmt_opt(val):
         return "—" if val is None else f"{val:.2%}"
 
+    def fmt_grade(summary):
+        g = summary.get("grade")
+        if g is None:
+            mean_far = summary.get("mean_far")
+            if mean_far is None and summary.get("panels"):
+                mean_far = float(np.mean([p["far"] for p in summary["panels"].values()]))
+            g = detection_grade(summary.get("macro_auroc"), summary.get("macro_recall"), mean_far)
+        return "—" if g is None else f"{g['letter']} ({g['score']:.0f})"
+
     scope_desc = ("in-scope edited real human videos (`core`: 8 panels, 18 generators; "
                   "excluding `thb_6` and 6 `df40_14` I2V/avatar generators)"
                   if scope == CORE_SCOPE else "all visual panels")
@@ -139,18 +148,19 @@ def render(report, plan, status, overlap):
              f"Full lock `{report['suite']}` · Active scope: **{scope}**", "",
              f"Headline rankings evaluate {scope_desc}. "
              "Models are ranked by balanced visual **AUROC** (primary ranking metric), then fixed-cutoff recall. "
-             "5% FAR on common genuine controls is shown as a reference guideline, not a hard rejection rule. "
+             "**Grade** (`A–F`, `0–100`) combines AUROC and balanced accuracy (`0.5 × Recall + 0.5 × (1 − Mean FAR)`) "
+             "so false alarms are reflected smoothly without one outlier domain dominating. "
              "Rates below are percentages.", "",
              "## Visual leaderboard (in-scope edited real video)", "",
-             "| Rank | Model | AUROC | Recall | EER | Worst FAR (5% ref) | Visual tAP (50/75/95) | Native recall |",
-             "|---:|---|---:|---:|---:|---:|---:|---:|"]
+             "| Rank | Model | Grade | AUROC | Recall | EER | Visual tAP (50/75/95) | Native recall |",
+             "|---:|---|---|---:|---:|---:|---:|---:|"]
     for i, n in enumerate(sorted(done, key=order), 1):
         v = track(n)
         tvis = (v.get("temporal_visual") or {}).get("mean_map_50_75_95")
         nat = track(n, policy="native")
         lines.append(
-            f"| {i} | {n} | {v['macro_auroc']:.2%} | {v['macro_recall']:.2%} | "
-            f"{fmt_opt(v.get('macro_eer'))} | {v['worst_far']:.2%} | "
+            f"| {i} | {n} | {fmt_grade(v)} | {v['macro_auroc']:.2%} | {v['macro_recall']:.2%} | "
+            f"{fmt_opt(v.get('macro_eer'))} | "
             f"{fmt_opt(tvis)} | {nat['macro_recall']:.2%} |"
         )
     if not done:
@@ -245,14 +255,14 @@ def render(report, plan, status, overlap):
               "Stage-one snapshots with identical detector tensors and unfinished training runs are excluded. "
               "Alternate calibrations share a rank with their verified identical weights. "
               "Historical training data, crops and compute differ across versions.", "",
-              "| Checkpoint | Status | Native in-scope AUROC | Native in-scope recall | Native worst FAR |",
-              "|---|---|---:|---:|---:|"]
+              "| Checkpoint | Status | Native grade | Native in-scope AUROC | Native in-scope recall |",
+              "|---|---|---|---:|---:|"]
     for n in plan["models"]:
         state = status["jobs"][n]
         if n in plan["aliases"]:
             state += " · same weights as " + plan["aliases"][n]
         native = track(n, policy="native") if n in models else None
-        rate = (f"{native['macro_auroc']:.2%} | {native['macro_recall']:.2%} | {native['worst_far']:.2%}"
+        rate = (f"{fmt_grade(native)} | {native['macro_auroc']:.2%} | {native['macro_recall']:.2%}"
                 if native else "— | — | —")
         lines.append(f"| {n} | {state} | {rate} |")
     lines += ["", "Byte matches against available v5 manifests are counted by distinct locked file. "
