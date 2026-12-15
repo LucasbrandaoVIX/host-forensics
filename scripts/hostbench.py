@@ -3,15 +3,30 @@
 import argparse
 from collections import Counter
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import importlib.util
 import json
 from pathlib import Path
 import statistics
 from urllib.parse import urlsplit
 
-from host_forensics.benchmark.scope import CORE_SCOPE, filter_visual_summary
-
-
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def _load_scope():
+    # Load scope.py directly (stdlib-only) so system python3 works without a virtualenv.
+    spec = importlib.util.spec_from_file_location(
+        "hostbench_scope", ROOT / "src/host_forensics/benchmark/scope.py"
+    )
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+_scope = _load_scope()
+CORE_SCOPE = _scope.CORE_SCOPE
+filter_visual_summary = _scope.filter_visual_summary
+
+
 HISTORY = ROOT / "eval_results/global_v1/history"
 PAGE = ROOT / "demo/hostbench/index.html"
 
