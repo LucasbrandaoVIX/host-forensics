@@ -61,12 +61,17 @@ def source_hash():
     return digest({str(p.relative_to(source)): sha(p) for p in source.rglob("*.py")})
 
 
-def run(lock, cfg, checkpoint, name, device, exposure, cache=None):
-    return run_group(lock, cfg, [(checkpoint, name, exposure)], device, cache)[0]
+def run(lock, cfg, checkpoint, name, device, exposure, cache=None, visual_only=False):
+    return run_group(lock, cfg, [(checkpoint, name, exposure)], device, cache, visual_only=visual_only)[0]
 
 
-def run_group(lock, cfg, jobs, device, cache=None):
-    """Score in lockstep. Share only identical, read-only FFmpeg inputs across legacy models."""
+def run_group(lock, cfg, jobs, device, cache=None, visual_only=False, existing_exports=None):
+    """Score in lockstep. Share only identical, read-only FFmpeg inputs across legacy models.
+
+    When ``existing_exports`` maps a job name to a prior export with the identical checkpoint
+    SHA-256, already-scored predictions are carried over verbatim and only newly added recordings
+    in ``lock`` are evaluated.
+    """
     check(lock, cfg)
     locations = roots(cfg)
     code = source_hash()
@@ -75,6 +80,7 @@ def run_group(lock, cfg, jobs, device, cache=None):
     if torch.device(device).type == "cuda":
         environment.update(cuda=torch.version.cuda, gpu=torch.cuda.get_device_name(device))
 
+    existing_exports = existing_exports or {}
     active = []
     decoder = None
     for checkpoint, name, exposure in jobs:
@@ -90,20 +96,38 @@ def run_group(lock, cfg, jobs, device, cache=None):
             if decoder is None:
                 decoder = lru_cache(maxsize=32)(model.decode)
             model.decode = decoder
+        prev = existing_exports.get(name)
+        use_audio = (not visual_only) and bool(model.audio)
+        seed_preds = {}
+        if prev and prev.get("protocol") == PROTOCOL and prev.get("checkpoint") == fingerprint:
+            prev_preds = prev.get("predictions") or {}
+            # Preserve archived AV predictions if all required AV keys are already present.
+            if prev.get("audio") and not use_audio:
+                av_needed = {f"av/{r['sha256']}" for r, m in requests(lock, True) if m == "av"}
+                if av_needed.issubset(prev_preds.keys()):
+                    use_audio = True
+            needed_keys = {f"{m}/{r['sha256']}" for r, m in requests(lock, use_audio)}
+            for k in needed_keys:
+                if k in prev_preds:
+                    seed_preds[k] = prev_preds[k]
         result = dict(name=name, protocol=PROTOCOL, digest=lock["digest"], checkpoint=fingerprint,
-                      adapter=type(model).__name__, audio=model.audio, temporal=True, native=model.policy,
-                      environment=environment, reused=0, code=code, exposure=exposure, predictions={})
+                      adapter=type(model).__name__, audio=use_audio, temporal=True, native=model.policy,
+                      environment=environment, reused=len(seed_preds), code=code, exposure=exposure,
+                      predictions=seed_preds)
+        if seed_preds:
+            total_needed = len({f"{m}/{r['sha256']}" for r, m in requests(lock, use_audio)})
+            print(f"{name}: reused {len(seed_preds)}/{total_needed} existing predictions; "
+                  f"scoring {total_needed - len(seed_preds)} new recordings", flush=True)
         active.append((model, folder, result))
 
     start = time.monotonic()
-    for row, mode in requests(lock, any(m.audio for m, _, _ in active)):
+    scored_now = {res["name"]: 0 for _, _, res in active}
+    for row, mode in requests(lock, any(res["audio"] for _, _, res in active)):
         key = mode + "/" + row["sha256"]
         for model, folder, result in active:
             predictions = result["predictions"]
-            if key in predictions or (mode == "av" and not model.audio):
+            if key in predictions or (mode == "av" and not result["audio"]):
                 continue
-            if len(predictions) % 100 == 0:
-                print(f"{result['name']} scored {len(predictions)} recordings", flush=True)
             cached = folder / (digest(key) + ".json") if folder else None
             if cached and cached.is_file():
                 predictions[key] = json.loads(cached.read_text())
@@ -111,6 +135,10 @@ def run_group(lock, cfg, jobs, device, cache=None):
                 continue
             path = media(row, locations)
             predictions[key] = model.score(path, row["duration"], mode)
+            scored_now[result["name"]] += 1
+            if scored_now[result["name"]] % 50 == 0:
+                print(f"{result['name']} scored {scored_now[result['name']]} new recordings "
+                      f"(total {len(predictions)})", flush=True)
             if cached:
                 with tempfile.NamedTemporaryFile(mode="w", dir=folder, delete=False) as stream:
                     json.dump(predictions[key], stream, allow_nan=False)

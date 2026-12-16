@@ -24,11 +24,16 @@ def parser():
     evaluate.add_argument("--name", required=True)
     evaluate.add_argument("--cache", help="Optional directory for resumable per-recording scores")
     evaluate.add_argument("--exposure", required=True, help="Training datasets, generators and prior test exposure")
+    evaluate.add_argument("--visual-only", action="store_true",
+                          help="Score muted visual requests only, skipping archived AV evaluations")
     report = commands.add_parser("compare", help="Compare complete exports against the same locked suite")
+    report.add_argument("--scope", choices=["core", "all"], default="core",
+                        help="Evaluate in-scope edited real videos ('core', default) or all locked panels ('all')")
     report.add_argument("exports", nargs="+")
     predict = commands.add_parser("predict", help="Predict with native settings or a saved common policy")
     predict.add_argument("video")
-    predict.add_argument("--mode", choices=["auto", "av", "visual"], default="auto")
+    predict.add_argument("--mode", choices=["visual", "auto", "av"], default="visual",
+                         help="Input mode (default 'visual' matching active visual-only scope)")
     predict.add_argument("--report", help="Reuse the common policy for this checkpoint from a full report")
     for cmd in [evaluate, predict]:
         cmd.add_argument("--checkpoint", required=True)
@@ -67,7 +72,8 @@ def main(argv=None):
 
     lock = read(args.lock)
     if args.command == "run":
-        export = run(lock, cfg, args.checkpoint, args.name, args.device, args.exposure, args.cache)
+        export = run(lock, cfg, args.checkpoint, args.name, args.device, args.exposure, args.cache,
+                     visual_only=args.visual_only)
         save(args.out, export)
         print(f"Saved {len(export['predictions'])} recording predictions to {args.out}")
         return
@@ -81,18 +87,24 @@ def main(argv=None):
                  for r, mode in requests(lock, not args.visual_only)}
         save(args.out, dict(protocol=PROTOCOL, digest=lock["digest"], jobs=tasks))
     else:
-        summary = compare(lock, [read(path) for path in args.exports])
+        summary = compare(lock, [read(path) for path in args.exports], scope=args.scope)
         save(args.out, summary)
         if lock["profile"] == "smoke":
             print("Smoke test only. Do not rank models.")
         else:
-            print("model / policy / mode     macro AUROC    macro recall    worst FAR    over budget")
+            print(f"Scope: {args.scope}")
+            print("model / policy / mode     grade     macro AUROC    macro recall    visual tAP(50/75/95)")
             for name, record in summary["models"].items():
                 for policy, modes in record["results"].items():
                     for mode, metrics in modes.items():
-                        print(f"{name} / {policy} / {mode}   {metrics['macro_auroc']:.2%}   "
-                              f"{metrics['macro_recall']:.2%}   {metrics['worst_far']:.2%}   "
-                              f"{', '.join(metrics['over_budget']) or 'none'}")
+                        if args.scope == "core" and mode == "av":
+                            continue
+                        g = metrics.get("grade")
+                        gstr = f"{g['letter']} ({g['score']:.0f})" if g else "—"
+                        tvis = (metrics.get("temporal_visual") or {}).get("mean_map_50_75_95")
+                        tstr = f"{tvis:.2%}" if tvis is not None else "—"
+                        print(f"{name} / {policy} / {mode}   {gstr:7s}   {metrics['macro_auroc']:.2%}   "
+                              f"{metrics['macro_recall']:.2%}   {tstr}")
         print(f"Saved {len(summary['models'])} model reports to {args.out}")
 
 

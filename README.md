@@ -10,279 +10,268 @@
 [![Paper](https://img.shields.io/badge/Paper-PDF-b31b1b.svg)](paper/main.pdf)
 [![Hardware](https://img.shields.io/badge/Verified-RTX_5090_32GB-76B900.svg?logo=nvidia&logoColor=white)](docs/empirical_verification_results.md)
 
-**One unified open-source model that detects, attributes, and localizes AI manipulations inside real camera-captured videos — in `240–318 ms/clip`.**
+**Visual-first detection and spatio-temporal localization of AI facial manipulations inside camera-captured real videos.**
 
-[Paper PDF](paper/main.pdf) • [Architecture](#-how-it-works) • [HoST v5.1](#-host-v51) • [Global Benchmark v1](#-global-benchmark-suite-v1-hostbench) • [Results by Difficulty](#-verified-rtx-5090-results) • [Quickstart](#-quickstart)
+[Research Scope](#1-research-scope) • [Architecture](#2-architecture) • [HoSTBench](#3-hostbench-evaluation-suite) • [Benchmark Results](#4-current-benchmark-results) • [Training Data](#5-training-data--hygiene) • [Quickstart](#6-quickstart) • [Paper PDF](paper/main.pdf)
 
 </div>
 
 ---
 
-## 🎯 What Problem Does HoST-MoE Solve?
+## 1. Research Scope
 
-Modern video deepfakes rarely generate an entire video from scratch — instead, they **surgically edit a real camera-captured video** (swapping a face, re-animating a portrait, dubbing 1 second of lips with latent diffusion, cloning a phrase with flow-matching TTS, or erasing an object).
+Modern video manipulation pipelines increasingly edit localized regions or brief temporal spans inside authentic camera-captured footage rather than synthesizing entire videos from scratch. Unlike fully generated text-to-video (T2V) or image-to-video (I2V) clips, an **AI-manipulated real video** retains untouched **host context**—unedited background regions, peripheral facial/body pixels, and unedited frames carrying the original camera sensor noiseprint and codec history.
 
-**HoST-MoE** exploits the defining invariant of manipulated real video:
-
-> **Every manipulated real video preserves untouched *host context*** (authentic background patches, unedited frames, or unmodified audio/head kinematics) carrying the true camera sensor noiseprint and codec history.
-
-Instead of asking *"does this pixel look fake in isolation?"*, HoST-MoE compares every spatio-temporal patch against the video's own **authentic Host Prototype** — returning **four forensic outputs in a single forward pass**:
-
-| Output | What It Gives You |
-| :--- | :--- |
-| **1. Calibrated Verdict** | Single-threshold probability calibrated for a fixed `≤ 5%` False-Alarm Rate (FAR) |
-| **2. 4-Way Attribution** | `clean` · `visual_only` · `audio_only` · `both_track` (zero cross-track bleed) |
-| **3. Dense Pixel Mask** | Frame-by-frame spatial heatmap pinpointing the exact manipulated region |
-| **4. Exact Timestamps** | Native visual & audio manipulation intervals `[start_sec, end_sec]` |
-
----
-
-## 🧠 How It Works
+**HostForensics** investigates whether comparing candidate facial regions and temporal windows against a clip's own reliable, untouched host context improves both (1) detection of subtle, brief localized edits across unseen generators and (2) operating-point stability across unseen cameras and compression pipelines.
 
 ```mermaid
 flowchart LR
-    V["Real + Edited Video<br/>(T × 3 × H × W)"] --> MN["MN-Stem<br/>Zero-DC Bayar + SRM +<br/>1/4-Res Motion Residual"]
-    V --> VIT["Frozen Foundation ViT<br/>(CLIP / DINOv3 / SigLIP)<br/>+ Orthogonal SVD-LoRA"]
-    MN --> MOE["Tri-STMoE Adapter<br/>Pool S (Spatial)<br/>Pool T (Temporal-RoPE)<br/>Pool R (MN-Residual)"]
-    VIT --> MOE
-    MOE --> VSHDC["Visual SHDC<br/>Host-Prototype Differential<br/>(Affine Codec-Invariant)"]
+    IN["Input Video Clip (Frames Only)"] --> DET["Primary Task: Binary Detection (Real vs. AI-Edited)"]
+    IN --> TLOC["Secondary Task: Temporal Localization ([start, end])"]
+    IN --> SLOC["Secondary Task: Spatial Grounding (Region / Mask)"]
 
-    A["Audio 16kHz<br/>(or Silent-Prior)"] --> WAV["Frozen WavLM-Large<br/>Detail + Interface Gate"]
-    WAV --> ASHDC["Audio SHDC<br/>Pristine Segment Norm"]
+    subgraph ACTIVE["Active Scope (Visual-Only Edited Real Video)"]
+        S1["Face Swaps"]
+        S2["Expression & Facial Reenactment"]
+        S3["Full & Short Localized Lip-Sync"]
+    end
 
-    VSHDC --> KP["KP-Verify<br/>Head Velocity ↔ Prosody"]
-    ASHDC --> KP
+    subgraph DEFERRED["Deferred Extensions (Post Visual SOTA)"]
+        D1["Audio & Speech Forensics (Paused, Not Abandoned)"]
+        D2["General Scene & Object Inpainting"]
+    end
 
-    VSHDC --> MASK["Tubelet Mask Head<br/>Dense Pixel Masks"]
-    VSHDC --> VPYR["Visual Pyramid<br/>Visual Score + [t0, t1]"]
-    KP --> VPYR
-    ASHDC --> APYR["Audio Pyramid<br/>Audio Score + [t0, t1]"]
-    VPYR --> CAL["Conformal Calibrator<br/>5% FAR + 4-Way Attribution"]
-    APYR --> CAL
+    subgraph EXCLUDED["Out of Scope"]
+        E1["Text-to-Video (T2V)"]
+        E2["Image-to-Video (I2V) & Still Talking Heads"]
+        E3["Full-Frame Video Redraws"]
+    end
+
+    ACTIVE --> IN
 ```
 
-### Five Core Building Blocks
+### Scope Definition
 
-| Module | Purpose | Why It Matters |
+| Category | Status | Coverage |
 | :--- | :--- | :--- |
-| **`MN-Stem`** | Zero-DC Bayar/SRM noise filters + fast `1/4`-res cost-volume motion residual | Catches invisible sensor-noise drops & object removal where semantic ViTs/MLLMs fail (`100%` patch PoC vs `45.7%` RGB) |
-| **`Ortho SVD-LoRA` + `Tri-STMoE`** | Orthogonal subspace adaptation + 3 specialized expert pools (`Spatial`, `Temporal-RoPE`, `Residual`) with **loss-free bias routing** | Eliminates swap-vs-reenactment interference using only **`3.3%` trainable parameters** (`~21M` of `641M`) |
-| **`SHDC`** | Estimates each clip's unmanipulated host $(\mu_{\text{host}}, \sigma_{\text{host}})$ and computes relative Z-residuals | Mathematically cancels global codec/restoration shifts — cuts cross-domain polarization $W_1$ below **`1%`** |
-| **`MDNR` + `KP-Verify`** | Decoupled visual & audio pyramids + directional head-kinematics vs. voice-prosody verifier (with `Silent-Prior` fallback) | Slashes cross-track bleed to **`2.5–3.5%`** (vs `12–15%` early fusion) and boosts unseen 2025 `F5-TTS` by **`+6.3` pts** |
-| **`Diff-SBV` + `Vocos-SBV`** | Self-blended training forgeries via frozen `SD-VAE` (`256/512px`) & `Vocos` mel-vocoder on **real training clips only** | Bridges 2024–2026 diffusion/flow-matching generators **100% zero-shot** (`5×` lower YouTube FAR, `3.4×` higher 2025 `AV-mAP`) |
+| **Primary task** | Active | Video-level binary detection (`Real` vs. `AI-manipulated`) on unseen identities, footage, and generator families. |
+| **Secondary tasks** | Active (supporting) | Temporal localization (`[start, end]` spans on partial-clip edits) and spatial region/mask grounding where verified pixel masks exist. |
+| **In-scope positives** | Active | Real camera-captured human videos modified by AI face swaps, video-to-video facial reenactment/expression edits, and full or partial-clip lip-sync edits. |
+| **In-scope negatives** | Active | Genuine camera-captured videos, including benign non-AI transforms (recompression, resizing, frame-rate changes, color/gamma shifts, cropping). |
+| **Out of scope** | Excluded | Text-to-video (T2V), image-to-video (I2V), single-image talking heads (`TalkingHeadBench`, still-driven `DF40` generators), commercial studio avatars without verified host footage, and full-frame redraws (`Wan Animate`). |
+| **Deferred extensions** | Paused (not abandoned) | **Audio/speech forensics** is intentionally paused while visual-only detection is pushed to state-of-the-art performance, and will be re-integrated once the visual backbone is established. **General scene/object edits** (object removal, inpainting) are similarly reserved for follow-up work. |
+
+Full scope boundaries and ICML evaluation criteria are specified in [docs/research_scope.md](docs/research_scope.md) and [docs/hostbench_icml_goal.md](docs/hostbench_icml_goal.md).
 
 ---
 
-## 📊 Verified RTX 5090 Results
+## 2. Architecture
 
-All numbers below were measured directly on a single **NVIDIA RTX 5090 (32 GB, BF16)** under **frozen validation-calibrated thresholds** (zero test-time tuning).
+The active pipeline (`HoST v5.3 --visual-only`) operates exclusively on decoded video frames in 4-second sliding windows (`2 s` stride), decoupling visual forensics from audio models (`WavLM`, `Vocos`) so all capacity, memory, and training updates concentrate on visual artifacts and host-context consistency.
 
-> **Badges:** 🟢 **In-Domain** = trained on that dataset's official train split (tested on disjoint unseen identities/speakers) · 🔵 **Zero-Shot** = generator and/or dataset **never seen during training**.
+```mermaid
+flowchart LR
+    V["Raw Video Window (4 s, Aspect-Preserved HD)"] --> TRK["YuNet Face & Mouth Tracker (Shot-Cut Guard)"]
+    V --> CTX["4 Hz Context Frames (16 x 256 x 256)"]
+    TRK --> CTX
+    TRK --> MOUTH["20 Hz Native Mouth Crops (80 x 112 x 112)"]
 
-### Tier 1 — Standard Benchmarks (🟢 In-Domain, Unseen Speakers/Identities)
+    CTX --> DINO["Frozen DINOv3-ViT-L/16 (Layers 6, 12, 18, 24 + Top-4 LoRA)"]
+    DINO --> REG["Region Pooling (Face, Mouth, Ring, Scene)"]
+    CTX --> LL["Local Low-Level Stability Features (Outside-Face Support)"]
 
-| Benchmark | HoST-MoE Variant | AUROC ↑ | EER / FAR ↓ | Localization | Baseline / Ablation |
-| :--- | :--- | :---: | :---: | :--- | :--- |
-| **`LAV-DF` Official (HQ)** | Track 3 AV-XL (`CLIP-336`, `8k` clips) | **`99.98%`** | **`0.50%` EER · `3.0%` FAR** | `99.12%` MID-Acc (`FR 99.9% / RF 100% / FF 100%`) | AV `v2`: `99.21%` / **`94.62%` 4-Way Attr** · AV `v1`: **`88.02%` AV-mAP** |
-| **`LAV-DF` Degraded + `HQ↔Deg`** | Track 3 AV-XL (`CLIP-336`, `8k` clips) | **`99.66%`** | **`1.08%` EER** (`98.38%` X-AUC) | `97.75%` MID-Acc | AV `v2`: **`0.99%` $W_1$** / `83.8%` AV-mAP |
-| **`FF++ c23 Test`** | `DINOv3-L/16` (`Dual-Host-Norm + SBV`) | **`97.23%`** | **`3.33%` FAR** (`92.5%` MID-Acc) | **`48.82%` mIoU** (`2.02%` FP) | `Effort-DINOv3`: `94.46%` AUC (no mask) |
-| **`FF++ c23 Test`** | `CLIP-L/14` (`Dual-Host-Norm + SBV`) | **`96.15%`** | **`3.33%` FAR** (`1.95%` Strict FP) | **`48.99%` mIoU** (`32.8%` Strict J&F) | `Effort-CLIP`: `93.52%` AUC (`9.17%` FAR) |
+    REG --> REF["Dual-Host-Norm & Reliability Gate q (Self-Referential Host Comparison)"]
+    LL --> REF
 
-### Tier 2 — Unseen External & 14 Modern `DF40` Generators (🔵 100% Zero-Shot)
+    REF --> ATTN["2-Layer Spatial + 2-Layer Temporal Attention"]
+    MOUTH --> SRM["Zero-DC SRM High-Pass + Frame-Delta 20 Hz Mouth CNN"]
 
-| Benchmark / Generator | Best HoST-MoE | AUROC ↑ | Real FAR ↓ | Key Highlights |
-| :--- | :--- | :---: | :---: | :--- |
-| **`DF40-14` Mean (14 modern unseen generators, 600 clips)** | `CLIP-L/14 v3 (Diff-SBV)` | **`92.27%`** | **`2.50%`** | `v2` was `91.34%` at `5.0%` FAR → **FAR cut in half** |
-| ↳ `HeyGen` (Commercial) · `InSwapper` · `UniFace` | `SigLIP-384 XL` / `CLIP v3` | **`100.0%` / `99.88%` / `99.25%`** | `2.5%`–`5.0%` | `CLIP v3`: `HeyGen 99.75%`, `FSGAN 98.19%`, `FaceDancer 97.34%` |
-| ↳ `BlendFace` · `SimSwap` · `SadTalker` · `MobileSwap` | `SigLIP-384 XL` / `CLIP v3` | **`98.31%` / `98.31%` / `97.53%` / `97.69%`** | `2.5%`–`5.0%` | `+5.3` to `+11.8` pts jump from `Diff-SBV` + `384px` |
-| **`FaceShifter`** (Unseen high-fidelity swap) | `DINOv3-L/16 v2` | **`80.25%`** | `3.33%` | **`+10.06` pts** over `Effort-DINOv3` (`70.19%`); **`40.48%` zero-shot mIoU** |
-| **`Celeb-DF-v2`** / **`Google DFD`** | `DINOv3 v2` / `CLIP Strict` | **`82.14%`** / **`77.44%`** | `13.3%` / **`3.33%`** | `#1` 5-bench pooled `MID-Acc` (**`73.92%`**) |
+    ATTN --> HEAD["Multi-Scale 1-D Temporal Head (LSE Video Score + Event Bounds)"]
+    SRM --> HEAD
 
-### Tier 3 & Tier 4 — 2024–2026 Diffusion Portraits & 2025 Frontier Stress Test (🔵 100% Zero-Shot)
+    HEAD --> OUT1["Primary Output: Calibrated Detection Score & Verdict"]
+    HEAD --> OUT2["Secondary Output: Visual Intervals [start, end] & Region Evidence"]
 
-Tested on all 6 portrait-diffusion families of `TalkingHeadBench` (`720` clips) and our open-source 2025 benchmark combining **`ByteDance/LatentSync-1.6` (512px latent diffusion lip-sync)** + **`SWivid/F5-TTS` (2025 flow-matching voice cloning)** (`100` clips):
+    AUD["Deferred Audio Branch: WavLM-Large + Audio Timeline (Paused)"] -. "Re-enable post visual SOTA" .-> OUT1
+```
 
-| Frontier Benchmark (2024–2025) | Before (`v2` / `AV v1`) | After (`v3 Diff-SBV` / `AV v2`) | Gain |
-| :--- | :---: | :---: | :--- |
-| **`SWivid/F5-TTS` 2025 (`RF` & Joint `FF` with `LS1.6`)** | `87.12%` / `88.00%` (`AV v1`) | **`98.88%` / `98.88%`** (`AV-XL 336px`) | **`+11.8` / `+10.9` pts** (`A-IoU 77.8%`, `F1 78.7%`, `FAR 8%`) |
-| **`ByteDance/LatentSync-1.6` 512px (Full-Clip Visual)** | `85.68%` AUC (`24%` EER) | **`90.08%` AUC (`16%` EER)** | **`+4.40` pts AUROC** |
-| ↳ **YouTube Interview OOD Real FAR** | `40.0%` (`CLIP v2`) | **`8.0%`** (`CLIP v3`) / **`0.0%`** (`Fusion`) | **`5×` reduction in OOD false alarms** |
-| **`TalkingHeadBench` Full 6-Gen (720 clips)** | `78.99%` (`4.17%` FAR) | **`81.55%` (`3.33%` FAR)** | `LivePortrait 82.6%` · `Hallo2 82.1%` · `Hallo 82.0%` |
-| **Tier 4 · `AniPortrait-Audio` / Localized `LS1.6` (~1.1s)** | `64.29%` / `69.12%` | **`69.19%` / `71.44%`** | **`+4.90` pts** / **`+2.32` pts** |
-| **Tier 4 · 2025 Temporal Localization (`AV-mAP` ~1.1s)** | `12.80%` (`V: 0.26%` · `A: 25.4%`) | **`43.45%` (`V: 23.7%` · `A: 63.3%`)** | **`3.4×` jump (`+30.65` pts)** via `Diff-SBV + Vocos-SBV` |
+### Core Components
+
+| Module | Implementation | Forensic Role |
+| :--- | :--- | :--- |
+| **Aspect-Preserving Decoder & Tracker** | [src/host_forensics/data/v5.py](src/host_forensics/data/v5.py) | Decodes HD footage up to `512 px` long side without aspect squashing, extracts `256×256` host-context crops (`~2.6×` face span), and samples native-resolution `112×112` mouth crops at `20 Hz` (`80` bins) to eliminate `24` vs. `25 fps` duplicate-frame shortcuts. |
+| **Multi-Layer Frozen Backbone + Top-4 LoRA** | [src/host_forensics/models/v5.py](src/host_forensics/models/v5.py) | Taps layers `(6, 12, 18, 24)` of frozen `DINOv3-ViT-L/16` with learnable depth fusion and lightweight rank-8 attention LoRA on the top 4 blocks. |
+| **20 Hz SRM Mouth Branch** | [src/host_forensics/models/v5.py](src/host_forensics/models/v5.py) | Combines RGB, temporal frame deltas, and 3 fixed zero-DC SRM high-pass filters to capture brief sub-second lip-sync edits missed by `4 Hz` sampling. |
+| **Dual-Host-Norm & Reliability Gate** | [src/host_forensics/models/v5.py](src/host_forensics/models/v5.py) | Compares candidate face/mouth tokens against out-of-face host statistics `(mu_host, sigma_host)` modulated by a context-stability reliability gate `q` supervised on aligned pairs. |
+| **Visual On-the-Fly Diff-SBV** | [src/host_forensics/models/sbv_v5.py](src/host_forensics/models/sbv_v5.py) | Synthesizes localized `[t0, t1]` latent-diffusion face/mouth blends on genuine training clips in GPU memory via frozen `SDXL-VAE` (strictly zero-shot with respect to all test generators). |
+| **Unified Conformal Calibration** | [src/host_forensics/models/v5.py](src/host_forensics/models/v5.py) · [policy.py](src/host_forensics/benchmark/policy.py) | Fits a single visual cutoff on independent verified genuine recordings, shared identically across benchmark evaluation and single-video inference. |
+
+---
+
+## 3. HoSTBench Evaluation Suite
+
+**HoSTBench v1** ([scripts/global_benchmark.py](scripts/global_benchmark.py), [configs/hostbench.json](configs/hostbench.json), [docs/global_benchmark.md](docs/global_benchmark.md)) provides an immutable, SHA-256-verified raw-video evaluation protocol across all model generations.
+
+### Scope Filtering (`core` vs. Out-of-Scope Diagnostics)
+
+Every `(panel, generator)` cell in the locked v1 release is classified by provenance in [src/host_forensics/benchmark/scope.py](src/host_forensics/benchmark/scope.py) without modifying the frozen lock digest:
+
+| Scope Tier | Panels / Generators | Edited Clips | Role |
+| :--- | :--- | :---: | :--- |
+| **`core` (Active Visual Scope)** | **8 panels, 18 generators:** `FF++ c23` (4 methods), `FaceShifter`, `Celeb-DF v2`, `Google DFD`, `DF40` face swaps (8 methods), `LipSync-A` (`LatentSync`), `LAV-DF` (visual), `Stress-25` (`LatentSync`) | `915` | **Headline metrics, rankings, and paired 95% CIs.** |
+| **`out_of_scope_synthesis`** | **12 generators:** `TalkingHeadBench` (`6` portrait-animation models) + `6` still-image/avatar generators in `DF40` (`HeyGen`, `HyperReenact`, `MCNet`, `OneShot`, `SadTalker`, `TPSM`) | `840` | Excluded from `core` metrics; retained strictly for diagnostic inspection. |
+| **`out_of_scope_audio`** | `LAV-DF` (`joint`), `Stress-25` (`F5-TTS`, `LatentSync+F5-TTS`) | `200` | Parked for historical audiovisual comparison. |
+
+### Reported Metrics
+- **Primary — In-Scope Visual AUROC:** Generator-balanced within each panel, then equally weighted across the 8 `core` panels.
+- **Intuitive Grade (`A–F`, `0–100`):** Combines ranking quality and operating-point accuracy via `Score = 100 × (0.5 × AUROC + 0.5 × Balanced Accuracy)`, where `Balanced Accuracy = 0.5 × (Recall + 1 − Mean FAR)` (`A ≥ 90`, `B ≥ 80`, `C ≥ 70`, `D ≥ 60`, `F < 60`). Smoothly reflects false alarms across all panels without letting one outlier domain dominate.
+- **Operating-Point Recall & Per-Panel FAR:** Evaluated at one frozen cutoff calibrated on `150` independent genuine controls (`50` normalization + `100` calibration). ~5% FAR is tracked as a reference guideline rather than a rigid pass/fail rejection gate.
+- **Secondary — Visual Temporal Localization (`tAP@50/75/95`):** Mean temporal AP across IoU `0.50`, `0.75`, and `0.95` on verified timed panels (`LAV-DF` visual, `Stress-25` `LatentSync`).
+- **Paired Uncertainty:** 2,000-draw paired source-group bootstrap 95% confidence intervals for both `Δ AUROC` and `Δ Recall` (with calibration resampling).
+
+---
+
+## 4. Current Benchmark Results
+
+All numbers below are measured on the frozen **HoSTBench v1** lock under **`core` visual scope** (`8` panels, `18` generators, `915` edited real videos) with identical common calibration on `150` genuine controls (source: [eval_results/global_v1/history/leaderboard.md](eval_results/global_v1/history/leaderboard.md)).
+
+### Core Visual Leaderboard (Common Calibration)
+
+| Model | Grade | Core AUROC | Core Recall | Core EER | Visual tAP (50/75/95) | Native Recall |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`HoST v5.2`** (AV-trained, muted eval) | **C (73)** | `78.18%` | `55.42%` | `27.76%` | `6.04%` | `48.60%` |
+| **`HoST v5.1`** (AV-trained, muted eval) | **C (74)** | `76.95%` | `61.28%` | `27.73%` | `28.65%` | `57.21%` |
+
+- **Paired in-scope comparison (`v5.1 → v5.2`):** `Δ AUROC = +1.23 pts` (`95% CI [-1.37, +3.90]`), `Δ Recall = -5.86 pts` (`95% CI [-14.66, +7.45]`).
+
+### Per-Panel Breakdown (`core` Visual Scope, Common Calibration)
+
+| Panel | Scope | `v5.1` AUROC / Recall / FAR | `v5.2` AUROC / Recall / FAR | Visual `tAP (50/75/95)` (`v5.1` / `v5.2`) |
+| :--- | :--- | :---: | :---: | :---: |
+| `FF++ c23` (4 methods) | Core | `75.47%` / `46.67%` / `13.75%` | `73.98%` / `52.50%` / `20.00%` | — |
+| `FaceShifter` (unseen swap) | Core | `82.61%` / `68.75%` / `13.75%` | `80.34%` / `63.75%` / `20.00%` | — |
+| `Celeb-DF v2` | Core | `78.58%` / `93.75%` / `51.25%` | `79.41%` / `83.75%` / `40.00%` | — |
+| `Google DFD` | Core | `54.66%` / `60.00%` / `55.00%` | `56.97%` / `50.00%` / `42.50%` | — |
+| `DF40` (8 core face swaps) | Core (8/14) | `91.73%` / `88.44%` / `13.75%` | `90.46%` / `84.38%` / `20.00%` | — |
+| `LipSync-A` (`LatentSync`) | Core | `80.81%` / `26.67%` / `0.00%` | `91.50%` / `48.33%` / `5.00%` | — |
+| `LAV-DF` (visual edits) | Core | `98.77%` / `94.00%` / `5.33%` | `86.19%` / `56.67%` / `5.33%` | `54.86%` / `7.38%` |
+| `Stress-25` (~1 s `LatentSync`) | Core | `52.96%` / `12.00%` / `8.00%` | `66.56%` / `4.00%` / `0.00%` | `2.44%` / `4.69%` |
+
+### Documented Open Research Gaps
+1. **Audio-polluted training in `v5.1`/`v5.2`:** Both checkpoints above were trained jointly with audio (roughly 21–39% of steps were audio-only edits); the first clean `--visual-only` (`v5.3`) training run and matched multi-seed ablations are the immediate next milestone.
+2. **Short localized diffusion lip-sync (`Stress-25`):** ~1 s `LatentSync` edits remain difficult (`66.56%` AUROC, `4.69%` visual `tAP` in `v5.2`).
+3. **Cross-domain calibration drift:** Genuine false-alarm rates still vary substantially on unseen footage (`Celeb-DF v2`, `Google DFD`).
+4. **Temporal localization regression & spatial supervision:** `v5.2` improved `LipSync-A` (`+10.7` AUROC) and `Stress-25` (`+13.6` AUROC) but regressed sharply on `LAV-DF` visual `tAP` (`54.86% → 7.38%`); spatial pixel-mask grounding also remains to be integrated into the v5 visual pipeline.
+5. **External visual baselines:** Direct matched-protocol comparisons against recent visual baselines (e.g., Effort [ICML 2025], GenD [WACV 2026]) are planned on the same locked `core` suite.
 
 <details>
-<summary><b>📄 Raw Result JSONs, LaTeX Tables & Hardware Profile</b></summary>
+<summary><b>Archived Historical Results (v1–v4 Legacy Protocols & Audiovisual Track)</b></summary>
 
-- **Compiled Paper:** [`paper/main.pdf`](paper/main.pdf) · **Source:** [`paper/main.tex`](paper/main.tex)
-- **Full Empirical Verification Log:** [`docs/empirical_verification_results.md`](docs/empirical_verification_results.md)
-- **Mathematical Spec & Proof of Proposition 1:** [`docs/mathematical_and_architectural_spec.md`](docs/mathematical_and_architectural_spec.md)
-- **Raw JSONs:** [`ffpp_sota_v2_results.json`](paper/figures/ffpp_sota_v2_results.json) · [`ffpp_dinov3_results.json`](paper/figures/ffpp_dinov3_results.json) · [`lavdf_av_results.json`](paper/figures/lavdf_av_results.json) · [`df40_zeroshot_results.json`](paper/figures/df40_zeroshot_results.json) · [`thb_full_6gen_results.json`](paper/figures/thb_full_6gen_results.json) · [`stress_2025_results.json`](paper/figures/stress_2025_results.json) · [`v3_diff_sbv_results.json`](paper/figures/v3_diff_sbv_results.json)
-- **GPU Footprint (RTX 5090 BF16):** `641.1M` total (`21.3M` [`3.32%`] trainable), `18.87 GB` Stage-1 peak VRAM (`384²`, `T=16`, `B=4`), **`240–318 ms/clip`** inference (`50–67×` faster than 7B MLLM+SAM2 localizers).
+Earlier dataset-specific visual and audiovisual benchmarks (`HoST-MoE v1`–`v4`, `CLIP-L/14`, `DINOv3-L/16`, `SigLIP-384`, `LAV-DF` Track 3 AV, and `F5-TTS` stress evaluations) are archived in:
+- **Manuscript:** [paper/main.pdf](paper/main.pdf) · [paper/main.tex](paper/main.tex)
+- **Empirical Verification Log:** [docs/empirical_verification_results.md](docs/empirical_verification_results.md)
+- **v5.1 Audit Report:** [docs/v5_1_results_audit.md](docs/v5_1_results_audit.md)
+- **Mathematical Specification:** [docs/mathematical_and_architectural_spec.md](docs/mathematical_and_architectural_spec.md)
 
 </details>
 
 ---
 
-## 🖥️ Interactive Forensic Web Demo
+## 5. Training Data & Hygiene
 
-Inspect **40 Real × Manipulated pairs (80 clips)** side by side across **8 benchmarks** (including `DF40` commercial avatars, `TalkingHeadBench` diffusion portraits, `LAV-DF`, and **2025 `LatentSync-1.6 + F5-TTS` with real sound**), view frame-by-frame `MN-Stem` / `SHDC` / pixel masks, or upload any `.mp4` for live RTX 5090 inference:
+An empirical audit of all v5 training cohorts ([docs/training_data_audit.md](docs/training_data_audit.md)) verified **zero T2V/I2V contamination** and **zero source/speaker overlap** with HoSTBench v1 test splits, while identifying and resolving audio-only exposure, misaligned pairs, duration imbalance in dev selection, and generator concentration:
 
-```bash
-.venv/bin/python demo/build_examples.py
-.venv/bin/python demo/server.py --port 7860
-# Open http://localhost:7860
-```
-
----
-
-## 🧪 HoST v5.1
-
-**HoST v5.1** is the v5 audiovisual architecture focused on detecting localized AI manipulations in recorded real footage (face swaps, lip/expression edits, and synthetic or converted speech) while preserving untouched host context.
-
-### What Changed in v5.1
-
-- **Frozen 4-layer foundation encoders:** Extracts multi-layer taps `(6, 12, 18, 24)` from frozen **DINOv3-Large** (visual context) and **WavLM-Large** (speech) with separate visual and audio detection heads and temporal localization outputs.
-- **Aspect-preserving HD decoding & 20 Hz SRM mouth branch:** Replaces square `256×256` squashing with aspect-preserving decoding (long side `≤ 512 px`), native-resolution `112×112` mouth crops, 3-kernel zero-DC SRM high-pass filters, and a `20 Hz` mouth timeline to remove the `24 vs 25 fps` TalkLip duplicate-frame shortcut.
-- **Anti-shortcut training & balanced temporal supervision:** Adds paired duration-matching, codec/frame-rate jitter, explicit `has_valid` masks for missing audio, and LAV-DF-only dense negative frame targets.
-- **Unified verified-only calibration:** Fixes the calibration/inference mismatch identified in the [v5.1 audit](docs/v5_1_results_audit.md) by excluding unverified audio labels (`audio=-1`) from calibration and sharing a single `decide_tracks` decision path across single-video inference (`scripts/predict_v5.py`) and benchmark evaluation (`src/host_forensics/benchmark/policy.py`).
-
-### Verified v5.1 Results & Audit Caveats
-
-Flagship checkpoint: `checkpoints/v5_1/flagship/` (`seed=17`, `10,000` steps × `32` clips/step; `best.pt` selected at step `7,000`).
-
-| Evaluation | Metric | Result | Notes |
-| :--- | :--- | :---: | :--- |
-| **Development (4 methods shared with v5.0)** | Macro visual recall @ 5% dev FAR | **`90.17%`** | vs `76.45%` in v5.0 `paired_17` (MOZAIC `96.88%`, InSwapper `91.38%`, LivePortrait `72.41%`, TalkLip `100%`; twice the clip views) |
-| **Development (all 5 methods)** | Visual recall / Visual AUROC / Audio recall | **`89.28%` / `98.15%` / `100%`** | Includes LAV-DF dev (`85.71%`); cross-track visual bleed `2.27%` |
-| **Global Benchmark v1 (9 panels, 2,670 entries)** | Common 5% FAR visual recall / AUROC | **`55.06%` / `73.11%`** | Native visual recall `51.18%`; worst panel FAR `55.00%` (common) / `47.50%` (native) |
-| ↳ `LAV-DF` (in-domain test subset) | Visual AUROC / AV-mAP (IoU 0.30–0.70) | **`98.77%` / `89.50%`** | Native exact AV attribution `92.44%` (`92.00%` FR visual hit, `6.67%` FAR) |
-| ↳ `DF40-14` / `FaceShifter` / `LipSync-A` | Common visual AUROC | **`87.60%` / `82.61%` / `80.81%`** | LipSync-A LatentSync `0.00%` FAR, `26.67%` recall at common cutoff |
-| ↳ `Stress-25` (localized LatentSync + F5-TTS) | Common visual AUROC / AV-mAP | **`52.96%` / `14.91%`** | Localized LatentSync detection remains unresolved |
-
-**Documented limitations ([full audit](docs/v5_1_results_audit.md)):**
-- Cross-domain genuine false-alarm rates exceed the 5% target on several external visual panels (`51.25%` Celeb-DF v2, `55.00%` Google DFD, `13.75%` FF++/DF40/FaceShifter/THB under common calibration).
-- Localized LatentSync edits (`~1 s` in `stress25`) remain near chance (`52.96%` visual AUROC).
-- Matched multi-seed architectural ablations (paired vs. free gate) have not yet been run for v5.1.
-
-### Run v5.1 Single-Video Inference
-
-```bash
-PYTHONPATH=data/v5/runtime:src HF_HUB_OFFLINE=1 .venv/bin/python scripts/predict_v5.py \
-  --checkpoint checkpoints/v5_1/flagship/calibrated.pt \
-  --video suspicious_clip.mp4
-```
-
-See the [v5.1 execution record](docs/v5_training.md), [v5.1 audit report](docs/v5_1_results_audit.md), and [v5 research plan](docs/v5_research_plan.md) for full details.
+| Cohort | Train Groups | Visual Edit Type | Hygiene Controls (`v5.3 --visual-only`) |
+| :--- | :---: | :--- | :--- |
+| **`FF++ c23`** (`--ffpp-root`) | `1,809` | `Deepfakes`, `Face2Face`, `FaceSwap`, `NeuralTextures` | Strictly pair-disjoint (`< 720` target & donor train, `720–859` dev); `FaceShifter` and IDs `860–999` excluded. |
+| **`MOZAIC`** (`facefusion`) | `9,735` | `InSwapper-128` swaps on real clips | `Wan S2V` (I2V) & `Wan Animate` excluded; visual-only strictly pairs `RR ↔ FR`. |
+| **`MAVOS-DD`** (`inswapper`, `liveportrait`) | `1,084` | HD swaps & video-to-video lip/expression edits | `Memo`/`Sonic`/`EchoMimic` (I2V) & `FreeVC` (audio) excluded; `border_mae > 10` filtered; duration-matched dev eval. |
+| **`LipSync-A`** (`talklip`) | `343` | `TalkLip` mouth edits on VFHQ real footage | `OmniSync` excluded; `LatentSync` sealed holdout; `20 Hz` grid removes `24/25 fps` duplicates; `border_mae > 10` filtered. |
+| **`LAV-DF`** (`modify_video=True`) | `2,326` | Localized Wav2Lip edits (`0.20–2.74 s`) | Compositional audio-only swaps disabled; zero speaker/source overlap with HoSTBench `lavdf`/`stress25`. |
+| **On-the-fly `Diff-SBV`** | Dynamic | Localized GPU `SDXL-VAE` face/mouth blends | Applied to verified genuine training clips only; `Vocos` audio synthesis disabled. |
 
 ---
 
-## 📏 Global Benchmark Suite v1 (HoSTBench)
+## 6. Quickstart
 
-Use **[HoSTBench / Global Benchmark Suite v1](docs/global_benchmark.md)** (`configs/benchmark_v1.json`, `scripts/global_benchmark.py`) for reproducible cross-version comparisons across all HoST generations (`v1`–`v5.x`).
+### Installation & Verification
 
-- **Locked test inventory:** **2,670 test entries from 2,430 distinct files** across **9 benchmarks** (`ffpp_c23`, `faceshifter`, `celebdf_v2`, `google_dfd`, `df40_14`, `thb_6`, `lipsync_a`, `stress25`, `lavdf`), plus **150 independent genuine controls** (`50` normalization + `100` calibration) with verified SHA-256 file hashes.
-- **Two complementary policies:** Reports both **Native** (each checkpoint's own saved calibration and inference rule) and **Common 5% FAR** (fitted identically on the same 150 genuine controls) so detection gains are separated from calibration changes.
-- **Shared evaluation & inference decisions:** Single-video prediction and full benchmark scoring share the same window aggregation and decision code (`src/host_forensics/benchmark/policy.py`), with generator- and panel-balanced macro recall, worst-domain FAR tracking, 4-way AV attribution, temporal mAP, and paired bootstrap 95% confidence intervals.
-
-```bash
-# Verify a frozen benchmark lock
-PYTHONPATH=data/v5/runtime:src HF_HUB_OFFLINE=1 .venv/bin/python scripts/global_benchmark.py \
-  verify --lock eval_results/global_v1/full.json
-
-# Score a checkpoint and compare runs
-PYTHONPATH=data/v5/runtime:src HF_HUB_OFFLINE=1 .venv/bin/python scripts/global_benchmark.py \
-  run --lock eval_results/global_v1/full.json --name v5.1 \
-  --checkpoint checkpoints/v5_1/flagship/calibrated.pt \
-  --cache eval_results/global_v1/cache --out eval_results/global_v1/v51.full.json
-
-# Open the interactive HoSTBench leaderboard UI (or export a standalone HTML snapshot)
-python3 scripts/hostbench.py --serve
-python3 scripts/hostbench.py
-```
-
-See [docs/global_benchmark.md](docs/global_benchmark.md) for the full runbook and [docs/hostbench_icml_goal.md](docs/hostbench_icml_goal.md) for the target research scorecard. The historical experiment scripts below use earlier dataset-specific protocols and remain available for replication.
-
-## ⚡ Quickstart
-
-### 1. Install
 ```bash
 uv venv .venv --python 3.11
-uv pip install --python .venv/bin/python -e ".[hub,dev]" huggingface_hub
+uv pip install --python .venv/bin/python -e ".[benchmark,hub,dev]"
+CUDA_VISIBLE_DEVICES="" PYTHONPATH=data/v5/runtime:src .venv/bin/pytest -v
 ```
 
-### 2. Verify Installation (15 Unit Tests + CPU Mechanism PoC)
+### Visual-Only Training (`v5.3`)
+
 ```bash
-.venv/bin/pytest -v
-.venv/bin/python scripts/run_poc_experiments.py
+PYTHONPATH=data/v5/runtime:src HF_HUB_OFFLINE=1 .venv/bin/python scripts/train_v5.py \
+  --visual-only \
+  --out checkpoints/v5_3/visual_baseline \
+  --lav-meta ~/.cache/huggingface/hub/datasets--HasiniSachintha--lav-df-ds/snapshots/c876b4ba1f9254260a350043b8c0524ae8b635608fc3f44a1d0915f5cb56e8d/metadata.min.json \
+  --ffpp-root ~/.cache/huggingface/hub/datasets--gonnerthetooner--FaceForensics/snapshots/f2980e9a2f43320503ab2a1ac1b65613621879c5/faceforensics_c23/FaceForensics++_C23 \
+  --dual-host --lora-rank 8 --paired-steps 2500 --local-steps 5500 --seed 17
 ```
 
-### 3. Run Inference on Any `.mp4` Video
-```bash
-# Audio-Visual inference (calibrated verdict + 4-way attribution + mask + intervals)
-.venv/bin/host-detect infer \
-  --config configs/rtx5090_unified_train.yaml \
-  --checkpoint checkpoints/rtx5090_main/host_moe_calibrated.pt \
-  --video suspicious_clip.mp4
+### HoSTBench Evaluation, Dashboard & Inference
 
-# Visual-only Silent-Prior fallback
-.venv/bin/host-detect infer \
-  --config configs/rtx5090_ffpp_sota.yaml \
-  --checkpoint checkpoints/ffpp_sota_v2/host_moe_v2_dual_norm/host_moe_calibrated.pt \
-  --video silent_clip.mp4 --silent
+```bash
+# Verify frozen benchmark lock
+PYTHONPATH=data/v5/runtime:src .venv/bin/python scripts/global_benchmark.py \
+  verify --lock eval_results/global_v1/full.json
+
+# Score a checkpoint strictly in visual-only mode
+PYTHONPATH=data/v5/runtime:src HF_HUB_OFFLINE=1 .venv/bin/python scripts/global_benchmark.py \
+  run --visual-only --lock eval_results/global_v1/full.json --name v5.3-visual \
+  --checkpoint checkpoints/v5_3/visual_baseline/calibrated.pt \
+  --exposure "Visual-only paired training (FF++ <720, MOZAIC, MAVOS, TalkLip, LAV-DF)" \
+  --cache eval_results/global_v1/cache --out eval_results/global_v1/v53-visual.full.json
+
+# Compare exports on in-scope edited real videos (--scope core)
+PYTHONPATH=data/v5/runtime:src .venv/bin/python scripts/global_benchmark.py \
+  compare --scope core --lock eval_results/global_v1/full.json \
+  --out eval_results/global_v1/comparison.core.json \
+  eval_results/global_v1/history/exports/v5.1.json eval_results/global_v1/v53-visual.full.json
+
+# Serve the HoSTBench dashboard (stdlib-only python3) or export an offline HTML snapshot
+python3 scripts/hostbench.py --serve
+python3 scripts/hostbench.py
+
+# Single-video visual inference
+PYTHONPATH=data/v5/runtime:src HF_HUB_OFFLINE=1 .venv/bin/python scripts/global_benchmark.py \
+  predict --mode visual --checkpoint checkpoints/v5_3/visual_baseline/calibrated.pt suspicious_clip.mp4
 ```
 
 <details>
-<summary><b>🔬 Reproduce All Full-Scale RTX 5090 Benchmarks & Diff-SBV / XL Training</b></summary>
+<summary><b>Interactive Forensic Explorer & Repository Layout</b></summary>
 
 ```bash
-# 1. FF++ c23 -> 5 Zero-Shot Benchmarks (CLIP-L/14 & Meta DINOv3-L/16)
-.venv/bin/python scripts/run_ffpp_sota_benchmark.py --config configs/rtx5090_ffpp_sota.yaml
-.venv/bin/python scripts/run_ffpp_sota_benchmark.py --config configs/rtx5090_ffpp_dinov3.yaml
-
-# 2. Official LAV-DF Track 3 Audio-Visual (Full + KP-Verify ablations)
-.venv/bin/python scripts/run_lavdf_av_benchmark.py
-
-# 3. Zero-Shot DF40-14 (600 clips) & Full 6-Gen TalkingHeadBench (720 clips)
-.venv/bin/python scripts/eval_df40_zero_shot.py
-.venv/bin/python scripts/eval_talkingheadbench_full.py
-
-# 4. 2025 Frontier Stress-Test (ByteDance/LatentSync-1.6 + SWivid/F5-TTS)
-python scripts/generate_2025_stress_benchmark.py --n-speakers 25
-.venv/bin/python scripts/eval_2025_stress_benchmark.py
-
-# 5. Diff-SBV (SD-VAE) + Vocos-SBV v3 & Flagship XL (SigLIP-SO400M-384 / AV CLIP-336)
-python scripts/prepare_diff_sbv_data.py
-.venv/bin/python scripts/train_diff_sbv_v3.py --mode visual-clip
-.venv/bin/python scripts/eval_v3_all_tiers.py
+# Side-by-side clip inspector and live upload demo
+.venv/bin/python demo/build_examples.py
+.venv/bin/python demo/server.py --port 7860
 ```
-
-</details>
-
-<details>
-<summary><b>📁 Repository Layout</b></summary>
 
 ```text
 HostForensics/
 ├── src/host_forensics/
-│   ├── models/        # mn_stem.py · backbones.py · tri_stmoe.py · shdc.py · heads.py · host_model.py · v5.py · sbv_v5.py
-│   ├── data/          # video_io.py · transforms.py · datasets.py · v5.py
-│   ├── benchmark/     # Global Benchmark Suite v1 (suite.py · runner.py · policy.py · report.py · adapters.py · history.py · v50.py)
-│   ├── losses/        # forensic_losses.py (BCE, Polarization, Host-Align, DIoU, Mask)
-│   ├── metrics/       # evaluation.py (AUROC, EER, Cross-AUC, MID-FFD, AV-mAP, J&F)
-│   └── engine/        # trainer.py (2-stage BF16 single/DDP trainer + conformal calibration)
-├── scripts/           # v5 training/inference · global_benchmark.py · hostbench.py · historical FF++/LAV-DF/DF40/THB/Stress scripts
-├── demo/              # Forensic Web Explorer (server.py) & HoSTBench dashboard (demo/hostbench/)
-├── configs/           # v5.1/v5.2, Global Benchmark v1, HoSTBench, RTX 5090, DINOv3, and CI configs
+│   ├── models/        # v5.py · sbv_v5.py · host_model.py · shdc.py · mn_stem.py · tri_stmoe.py · heads.py
+│   ├── data/          # v5.py (aspect-preserving decode, pair filters, FF++ strict loader) · video_io.py · datasets.py
+│   ├── benchmark/     # scope.py · suite.py · runner.py · policy.py · report.py · history.py · adapters.py
+│   ├── losses/        # forensic_losses.py
+│   ├── metrics/       # evaluation.py
+│   └── engine/        # trainer.py
+├── scripts/           # train_v5.py · predict_v5.py · global_benchmark.py · hostbench.py · staging & historical scripts
+├── configs/           # v5_visual_baseline.json · hostbench.json · benchmark_v1.json · benchmark_history.json
+├── demo/              # hostbench/ (leaderboard UI) · server.py (interactive clip explorer)
+├── docs/              # research_scope.md · hostbench_icml_goal.md · global_benchmark.md · training_data_audit.md
 ├── paper/             # main.tex · main.pdf · references.bib · tables/ · figures/
-├── docs/              # v5.1 record & audit · Global Benchmark v1 spec · literature matrix · math spec
-└── tests/             # Unit, v5.1, and Global Benchmark v1 tests (`pytest`)
+└── tests/             # test_global_benchmark.py · test_v5_1.py · test_modules_and_shapes.py · test_losses_and_metrics.py
 ```
 
 </details>
 
 ---
 
-## 📜 License
+## License
 
 Released under the **Apache-2.0** license. See [LICENSE](LICENSE) for details.

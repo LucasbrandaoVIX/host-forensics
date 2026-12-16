@@ -21,6 +21,7 @@ from torch.utils.data import DataLoader, Dataset
 from host_forensics.data import v5 as data
 from host_forensics.models.v5 import (
     ENCODERS,
+    VISUAL_ENCODERS,
     HoSTV5,
     conformal_quantile,
     decide_tracks,
@@ -69,7 +70,8 @@ def _worker_init(_worker_id):
 class StepPairDataset(Dataset):
     """Deterministic per-pair dataset so all DataLoader worker processes decode in parallel."""
 
-    def __init__(self, groups, start_step, total_steps, paired_steps, n_groups, seed, no_legacy):
+    def __init__(self, groups, start_step, total_steps, paired_steps, n_groups, seed, no_legacy,
+                 visual_only=False):
         self.groups = groups
         self.start_step = start_step
         self.total_steps = total_steps
@@ -77,6 +79,7 @@ class StepPairDataset(Dataset):
         self.n_groups = n_groups
         self.seed = seed
         self.no_legacy = no_legacy
+        self.visual_only = visual_only
         self.length = max(0, (total_steps - start_step) * n_groups)
 
     def __len__(self):
@@ -87,22 +90,27 @@ class StepPairDataset(Dataset):
         slot = idx % self.n_groups
         rng = random.Random(self.seed * 10**9 + step * 100 + slot)
         local = step > self.paired_steps
-        group = data.draw(self.groups, rng, local)
+        group = data.draw(self.groups, rng, local, visual_only=self.visual_only)
         while self.no_legacy and group.method == "lavdf":
-            group = data.draw(self.groups, rng, local)
-        return data.training_pair(group, rng.getrandbits(64))
+            group = data.draw(self.groups, rng, local, visual_only=self.visual_only)
+        return data.training_pair(group, rng.getrandbits(64), visual_only=self.visual_only)
 
 
 class EvalWindowDataset(Dataset):
-    def __init__(self, todo):
+    def __init__(self, todo, visual_only=False):
         self.todo = todo
+        self.visual_only = visual_only
 
     def __len__(self):
         return len(self.todo)
 
     def __getitem__(self, idx):
-        item_idx, view, start = self.todo[idx]
-        return item_idx, data.sample(view, start)
+        entry = self.todo[idx]
+        if len(entry) == 4:
+            item_idx, view, start, win_dur = entry
+            return item_idx, data.sample(view, start, max_dur=win_dur, visual_only=self.visual_only)
+        item_idx, view, start = entry
+        return item_idx, data.sample(view, start, visual_only=self.visual_only)
 
 
 def _collate_eval(batch):
@@ -131,12 +139,12 @@ def _auroc(y_true, y_score):
 
 
 @torch.no_grad()
-def estimate_scales(model, train, workers):
+def estimate_scales(model, train, workers, visual_only=False):
     """Calibrate reliability target scale/tau from benign degradations on training originals."""
     chosen = random.Random(17).sample(train["mozaic"], min(128, len(train["mozaic"])))
     todo = [(i, g.views[0], 0.0) for i, g in enumerate(chosen)]
     loader = DataLoader(
-        EvalWindowDataset(todo),
+        EvalWindowDataset(todo, visual_only=visual_only),
         batch_size=16,
         num_workers=min(workers, 8),
         collate_fn=_collate_eval,
@@ -162,10 +170,12 @@ def estimate_scales(model, train, workers):
     model.ref.tau.copy_((delta / model.ref.scale).mean(-1).quantile(0.9).clamp_min(0.01))
 
 
-def eval_items(sets, calibration):
+def eval_items(sets, calibration, visual_only=False, match_dev_duration=True):
     rows = []
     genuine_sources = set()
     for method, groups in sorted(sets.items()):
+        if visual_only and method == "freevc":
+            continue
         rng = random.Random(173)
         groups = sorted(groups, key=lambda x: x.source)
         rng.shuffle(groups)
@@ -174,9 +184,14 @@ def eval_items(sets, calibration):
             unique.setdefault(group.source, group)
         limit = len(unique) if calibration else 64
         for g in list(unique.values())[:limit]:
+            # Match paired dev duration so long genuine clips (e.g., 60s LivePortrait / 16s TalkLip)
+            # are not unfairly max-pooled against shorter edited counterparts during selection.
+            pair_cap = None
+            if (not calibration) and match_dev_duration and len(g.views) >= 2:
+                pair_cap = min(data.duration(g.views[0].file), data.duration(g.views[1].file))
             if calibration:
                 slots = [(0, "native")]
-            elif method == "mozaic":
+            elif method == "mozaic" and not visual_only:
                 slots = [(0, "native"), (1, "edit"), (2, "vocoded"), (4, "audio_edit")]
             else:
                 slots = [(0, "native"), (1, "edit")]
@@ -185,15 +200,21 @@ def eval_items(sets, calibration):
                     if g.source in genuine_sources:
                         continue
                     genuine_sources.add(g.source)
-                rows.append((method, tag, g.views[i]))
+                rows.append((method, tag, g.views[i], pair_cap))
     return rows
 
 
-def predecode_eval(items, workers):
+def predecode_eval(items, workers, visual_only=False):
     """Decode all dev/cal windows once in parallel across CPU workers."""
-    todo = [(i, v, t) for i, (_, _, v) in enumerate(items) for t in data.windows(v)]
+    todo = []
+    for i, item in enumerate(items):
+        v = item[2]
+        cap = item[3] if len(item) > 3 else None
+        for t in data.windows(v, max_dur=cap):
+            win_dur = 4.0 if cap is None else min(4.0, max(0.5, cap - t))
+            todo.append((i, v, t, win_dur))
     loader = DataLoader(
-        EvalWindowDataset(todo),
+        EvalWindowDataset(todo, visual_only=visual_only),
         batch_size=32,
         num_workers=workers,
         collate_fn=_collate_eval,
@@ -232,15 +253,19 @@ def predict_cached(model, cached_batches, n_items, micro_eval=16, use_fp32=False
     return result, has_valid
 
 
-def selection(items, scores, has_valid):
-    vis_y = np.array([v.visual for _, _, v in items])
-    aud_y = np.array([v.audio for _, _, v in items])
-    tags = [t for _, t, _ in items]
+def selection(items, scores, has_valid, visual_only=False):
+    vis_y = np.array([item[2].visual for item in items])
+    aud_y = np.array([item[2].audio for item in items])
+    tags = [item[1] for item in items]
 
     # Exclude vocoded duplicates from marginal visual calibration; keep them for audio calibration.
-    vis_cal_labels = np.where((vis_y == 0) & (aud_y != 1) & np.array([t != "vocoded" for t in tags]), 0, -1)
-    aud_cal_labels = np.where((aud_y == 0) & (vis_y != 1), 0, -1)
-    dev_cal = fit_calibration(scores, has_valid, vis_cal_labels, aud_cal_labels, target_far=0.05)
+    if visual_only:
+        vis_cal_labels = np.where((vis_y == 0) & np.array([t != "vocoded" for t in tags]), 0, -1)
+        dev_cal = fit_calibration(scores, has_valid, vis_cal_labels, target_far=0.05, visual_only=True)
+    else:
+        vis_cal_labels = np.where((vis_y == 0) & (aud_y != 1) & np.array([t != "vocoded" for t in tags]), 0, -1)
+        aud_cal_labels = np.where((aud_y == 0) & (vis_y != 1), 0, -1)
+        dev_cal = fit_calibration(scores, has_valid, vis_cal_labels, aud_cal_labels, target_far=0.05)
     dec = decide_tracks(scores, has_valid, dev_cal)
 
     vis_hits = defaultdict(list)
@@ -252,24 +277,25 @@ def selection(items, scores, has_valid):
     vis_eval_y, vis_eval_s = [], []
     aud_eval_y, aud_eval_s = [], []
 
-    for i, (m, tag, view) in enumerate(items):
+    for i, item in enumerate(items):
+        m, tag, view = item[0], item[1], item[2]
         z_i = dec["z"][i]
         hv = has_valid[i]
         # Evaluate marginal visual recall at visual 5% FAR and cross-track bleed under unified AV rule.
         vis_m_flag = bool(hv[0] and (z_i[0] > dev_cal["visual"]))
         aud_m_flag = bool(hv[1] and (z_i[1] > dev_cal["audio"]))
         if hv[0]:
-            if view.visual == 1 and view.audio != 1:
+            if view.visual == 1 and (visual_only or view.audio != 1):
                 vis_hits[m].append(vis_m_flag)
                 vis_eval_y.append(1)
                 vis_eval_s.append(z_i[0])
-            elif view.visual == 0 and view.audio != 1 and tag != "vocoded":
+            elif view.visual == 0 and (visual_only or view.audio != 1) and tag != "vocoded":
                 vis_far[m].append(vis_m_flag)
                 vis_eval_y.append(0)
                 vis_eval_s.append(z_i[0])
-            elif view.visual == 0 and view.audio == 1:
+            elif (not visual_only) and view.visual == 0 and view.audio == 1:
                 v_bleed.append(bool(dec["visual_flag"][i]))
-        if hv[1]:
+        if (not visual_only) and hv[1]:
             if view.audio == 1:
                 aud_hits[m].append(aud_m_flag)
                 aud_eval_y.append(1)
@@ -285,14 +311,23 @@ def selection(items, scores, has_valid):
     vis_recalls = {m: float(np.mean(v)) for m, v in sorted(vis_hits.items())}
     vis_fars = {m: float(np.mean(v)) for m, v in sorted(vis_far.items())}
     aud_recalls = {m: float(np.mean(v)) for m, v in sorted(aud_hits.items())}
-    if not vis_recalls or not aud_recalls or not v_bleed:
+    if not vis_recalls:
+        raise ValueError("Development split missing visual label categories")
+    if (not visual_only) and (not aud_recalls or not v_bleed):
         raise ValueError("Development split missing one or more label categories")
 
     macro_vis = float(np.mean(list(vis_recalls.values())))
-    macro_aud = float(np.mean(list(aud_recalls.values())))
-    # Reward both high recall and low worst-domain genuine FAR drift across methods.
+    vis_auroc = _auroc(vis_eval_y, vis_eval_s)
     max_domain_far = max(vis_fars.values()) if vis_fars else 0.0
-    composite = 0.75 * macro_vis + 0.25 * macro_aud - 0.15 * max(0.0, max_domain_far - 0.10)
+    if visual_only:
+        macro_aud = None
+        aud_auroc = None
+        # Balance visual ranking (AUROC) and operating-point recall with a soft FAR stability guide.
+        composite = 0.50 * vis_auroc + 0.50 * macro_vis - 0.15 * max(0.0, max_domain_far - 0.10)
+    else:
+        macro_aud = float(np.mean(list(aud_recalls.values())))
+        aud_auroc = _auroc(aud_eval_y, aud_eval_s)
+        composite = 0.75 * macro_vis + 0.25 * macro_aud - 0.15 * max(0.0, max_domain_far - 0.10)
 
     return dict(
         composite=composite,
@@ -302,10 +337,10 @@ def selection(items, scores, has_valid):
         real_far_by_method=vis_fars,
         audio_by_method=aud_recalls,
         vocoded_aud_far=float(np.mean(vocoded_far)) if vocoded_far else 0.0,
-        v_bleed=float(np.mean(v_bleed)),
+        v_bleed=float(np.mean(v_bleed)) if v_bleed else 0.0,
         a_bleed=float(np.mean(a_bleed)) if a_bleed else 0.0,
-        vis_auroc=_auroc(vis_eval_y, vis_eval_s),
-        aud_auroc=_auroc(aud_eval_y, aud_eval_s),
+        vis_auroc=vis_auroc,
+        aud_auroc=aud_auroc,
         dev_calibration=dev_cal,
     )
 
@@ -340,10 +375,13 @@ def train(args):
     torch.backends.cudnn.benchmark = True
     torch.set_num_threads(2)
 
-    raw = data.manifests(args.lav_root, args.lav_meta)
+    raw = data.manifests(
+        args.lav_root, args.lav_meta,
+        ffpp_root=args.ffpp_root, max_border_mae=args.max_border_mae,
+    )
     groups = data.by_source(raw["train"])
-    dev = eval_items(raw["dev"], False)
-    cal = eval_items(raw["cal"], True)
+    dev = eval_items(raw["dev"], False, visual_only=args.visual_only)
+    cal = eval_items(raw["cal"], True, visual_only=args.visual_only)
 
     info = {p: {m: [asdict(g) for g in gs] for m, gs in sets.items()} for p, sets in raw.items()}
     manifest = json.dumps(info, sort_keys=True).encode()
@@ -358,12 +396,12 @@ def train(args):
 
     config = dict(
         vars(args),
-        version="5.2",
+        version="5.3" if args.visual_only else "5.2",
         manifest_sha256=fingerprint,
         code_sha256=code.hexdigest(),
         torch=str(torch.__version__),
         gpu=torch.cuda.get_device_name(),
-        encoders=ENCODERS,
+        encoders=VISUAL_ENCODERS if args.visual_only else ENCODERS,
         cuda=str(torch.version.cuda),
         packages={p: importlib.metadata.version(p) for p in ("transformers", "av", "pyarrow")},
     )
@@ -380,14 +418,19 @@ def train(args):
         vision_chunk=args.vision_chunk,
         lora_rank=args.lora_rank,
         dual_host=args.dual_host,
+        visual_only=args.visual_only,
     ).cuda().train()
     model.mouth.stem.to(memory_format=torch.channels_last)
 
     sbv_engine = None
     if args.sbv_prob > 0 or args.launder_prob > 0:
         from host_forensics.models.sbv_v5 import OnTheFlySBV
-        sbv_engine = OnTheFlySBV(device="cuda", sbv_prob=args.sbv_prob, launder_prob=args.launder_prob)
-        print(f"GPU OnTheFlySBV active (sbv_prob={args.sbv_prob}, launder_prob={args.launder_prob})", flush=True)
+        sbv_engine = OnTheFlySBV(
+            device="cuda", sbv_prob=args.sbv_prob, launder_prob=args.launder_prob,
+            visual_only=args.visual_only,
+        )
+        print(f"GPU OnTheFlySBV active (visual_only={args.visual_only}, "
+              f"sbv_prob={args.sbv_prob}, launder_prob={args.launder_prob})", flush=True)
 
     lora_params, head_params = [], []
     for name, p in model.named_parameters():
@@ -427,13 +470,13 @@ def train(args):
         del saved
         print("resumed at", step, flush=True)
     else:
-        estimate_scales(model, raw["train"], args.workers)
+        estimate_scales(model, raw["train"], args.workers, visual_only=args.visual_only)
         print("reference scales calibrated tau=", float(model.ref.tau), flush=True)
 
     dev_cached = None
     if step < total:
         t_pre = time.monotonic()
-        dev_cached = predecode_eval(dev, args.workers)
+        dev_cached = predecode_eval(dev, args.workers, visual_only=args.visual_only)
         print(f"predecoded {len(dev)} dev items ({len(dev_cached)} batches) in {time.monotonic() - t_pre:.1f}s",
               flush=True)
 
@@ -445,6 +488,7 @@ def train(args):
             n_groups=args.groups,
             seed=args.seed,
             no_legacy=args.no_legacy,
+            visual_only=args.visual_only,
         )
         loader = DataLoader(
             dataset,
@@ -498,7 +542,7 @@ def train(args):
 
             if step % 500 == 0 or step == total:
                 scores, hv = predict_cached(model, dev_cached, len(dev), micro_eval=min(micro, 16), use_fp32=False)
-                report = selection(dev, scores, hv)
+                report = selection(dev, scores, hv, visual_only=args.visual_only)
                 print("development", step, json.dumps(report), flush=True)
                 publish(out / f"dev-{step}.json", report)
                 key = (report["composite"], -report["v_bleed"])
@@ -518,11 +562,13 @@ def train(args):
     # Deterministic FP32 unified verified-only calibration on cal split
     selected = torch.load(out / "best.pt", map_location="cpu", weights_only=True)
     model.load_trainable_state_dict(selected["model"])
-    cal_cached = predecode_eval(cal, args.workers)
+    cal_cached = predecode_eval(cal, args.workers, visual_only=args.visual_only)
     preds, cal_hv = predict_cached(model, cal_cached, len(cal), micro_eval=8, use_fp32=True)
-    vis_labels = np.array([v.visual for _, _, v in cal])
-    aud_labels = np.array([v.audio for _, _, v in cal])
-    calibration = fit_calibration(preds, cal_hv, vis_labels, aud_labels, target_far=0.05)
+    vis_labels = np.array([item[2].visual for item in cal])
+    aud_labels = np.array([item[2].audio for item in cal])
+    calibration = fit_calibration(
+        preds, cal_hv, vis_labels, aud_labels, target_far=0.05, visual_only=args.visual_only
+    )
 
     publish(out / "calibrated.pt", dict(**selected, calibration=calibration, config=config))
     publish(out / "complete.json", dict(steps=step, selected=selected["step"],
@@ -535,11 +581,17 @@ if __name__ == "__main__":
     p.add_argument("--out", required=True)
     p.add_argument("--lav-root", default="/tmp/lavdf_xl_raw")
     p.add_argument("--lav-meta", required=True)
+    p.add_argument("--ffpp-root", default=None,
+                   help="Optional FaceForensics++_C23 directory for strictly pair-disjoint train (<720) / dev (720..859) diversity.")
+    p.add_argument("--max-border-mae", type=float, default=data.MAX_BORDER_MAE,
+                   help="Drop misaligned training pairs with outer-border MAE above this threshold.")
     p.add_argument("--seed", type=int, default=17)
     p.add_argument("--mode", choices=["paired", "free", "constant", "absolute"], default="paired")
     p.add_argument("--width", type=int, choices=[128, 256], default=256)
     p.add_argument("--no-mouth", action="store_true")
     p.add_argument("--no-legacy", action="store_true")
+    p.add_argument("--visual-only", action="store_true",
+                   help="Drop audio encoder, audio decoding, and audio losses (active visual-only scope).")
     p.add_argument("--lora-rank", type=int, default=8)
     p.add_argument("--lora-lr", type=float, default=2e-5)
     p.add_argument("--dual-host", action="store_true")

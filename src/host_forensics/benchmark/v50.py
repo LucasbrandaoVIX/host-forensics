@@ -43,7 +43,7 @@ class Frozen(nn.Module):
         self.register_buffer("std", torch.tensor([.229, .224, .225])[None, :, None, None])
 
     @torch.no_grad()
-    def forward(self, frames, wave, mask):
+    def forward(self, frames, wave, mask, skip_audio=False):
         b, t = frames.shape[:2]
         feats = []
         x = (frames.flatten(0, 1) - self.mean) / self.std
@@ -52,6 +52,9 @@ class Frozen(nn.Module):
             mid = F.layer_norm(out.hidden_states[12][:, -256:], (1024,))
             feats.append(torch.stack([mid, out.last_hidden_state[:, -256:]], 1))
             del out
+        vis = torch.cat(feats).view(b, t, 2, 256, 1024)
+        if skip_audio:
+            return vis, None
         count = mask.sum(-1, keepdim=True).clamp_min(1)
         wav = (wave - (wave * mask).sum(-1, keepdim=True) / count) * mask
         wav = wav / ((wav.square().sum(-1, keepdim=True) / count).sqrt() + 1e-5)
@@ -62,7 +65,7 @@ class Frozen(nn.Module):
                           output_hidden_states=True).hidden_states
         speech = torch.stack([F.adaptive_avg_pool1d(h.transpose(1, 2), 80).transpose(1, 2)
                               for h in (aud[12], aud[-1])], 1)
-        return torch.cat(feats).view(b, t, 2, 256, 1024), speech
+        return vis, speech
 
 
 class Mouth(nn.Module):
@@ -203,9 +206,9 @@ class HoSTV5(nn.Module):
     def forward(self, batch):
         rgb = batch["context"].permute(0, 1, 4, 2, 3).float() / 255
         b, t = rgb.shape[:2]
-        vision, speech = self.frozen(rgb, batch["audio"], batch["amask"])
+        skip_audio = (not self.training) and (not bool(batch["amask"].any().item()))
+        vision, speech = self.frozen(rgb, batch["audio"], batch["amask"], skip_audio=skip_audio)
         z = (vision * self.depth.softmax(0).view(1, 1, 2, 1, 1)).sum(2)
-        a = (speech * self.speech_depth.softmax(0).view(1, 2, 1, 1)).sum(1)
         idx = (torch.arange(t, device=z.device) * 6.25).round().long()
         context_mask = batch["valid"][:, idx]
         regions, ref = masks(batch["track"], self.grid, batch["visible"][:, idx])
@@ -223,9 +226,18 @@ class HoSTV5(nn.Module):
         else:
             fast = low.new_zeros((b, 128, 80))
         vm = F.interpolate(batch["valid"][:, None].float(), size=80, mode="nearest")[:, 0].bool()
-        am = batch["amask"].view(b, 80, 800).any(-1)
         video = self.video(torch.cat([low, fast], 1), vm)
-        audio = self.audio(a.transpose(1, 2), am)
+        if skip_audio:
+            am = torch.zeros_like(vm)
+            audio = (
+                video[0].new_full(video[0].shape, -1e4),
+                video[1].new_full(video[1].shape, -1e4),
+                video[2].new_zeros(video[2].shape),
+            )
+        else:
+            a = (speech * self.speech_depth.softmax(0).view(1, 2, 1, 1)).sum(1)
+            am = batch["amask"].view(b, 80, 800).any(-1)
+            audio = self.audio(a.transpose(1, 2), am)
         return dict(score=torch.stack([video[0], audio[0]], 1),
                     logits=torch.stack([video[1], audio[1]], 1),
                     bounds=torch.stack([video[2], audio[2]], 1),
@@ -233,7 +245,7 @@ class HoSTV5(nn.Module):
                     support=(ref.sum(-1) >= 12) & context_mask)
 
 
-def timeline(path, start):
+def timeline(path, start, visual_only=False):
     frames, timestamps = [], []
     samples = np.zeros(64000, np.float32)
     amask = np.zeros(64000, bool)
@@ -242,11 +254,12 @@ def timeline(path, start):
         v.thread_count = 1
         origin = float((v.start_time or 0) * v.time_base)
         streams = [v]
-        if c.streams.audio:
+        has_aud = (not visual_only) and bool(c.streams.audio)
+        if has_aud:
             streams.append(c.streams.audio[0])
         if start > 1:
             c.seek(int((start + origin) * 1e6), backward=True)
-        resample = av.AudioResampler(format="fltp", layout="mono", rate=16000)
+        resample = av.AudioResampler(format="fltp", layout="mono", rate=16000) if has_aud else None
         for f in c.decode(*streams):
             if f.time is None:
                 continue
@@ -304,8 +317,8 @@ def regions(rgb, valid):
     return crops, track.astype(np.float32), ok
 
 
-def inputs(path, start):
-    frames, valid, audio, amask = timeline(path, start)
+def inputs(path, start, visual_only=False):
+    frames, valid, audio, amask = timeline(path, start, visual_only=visual_only)
     mouth, track, visible = regions(frames, valid)
     idx = np.round(np.arange(16) * 6.25).astype(int)
     return dict(context=frames[idx], track=track[idx], mouth=mouth, visible=visible,

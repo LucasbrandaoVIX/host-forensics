@@ -3,13 +3,30 @@
 import argparse
 from collections import Counter
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import importlib.util
 import json
 from pathlib import Path
 import statistics
 from urllib.parse import urlsplit
 
-
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def _load_scope():
+    # Load scope.py directly (stdlib-only) so system python3 works without a virtualenv.
+    spec = importlib.util.spec_from_file_location(
+        "hostbench_scope", ROOT / "src/host_forensics/benchmark/scope.py"
+    )
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+_scope = _load_scope()
+CORE_SCOPE = _scope.CORE_SCOPE
+filter_visual_summary = _scope.filter_visual_summary
+
+
 HISTORY = ROOT / "eval_results/global_v1/history"
 PAGE = ROOT / "demo/hostbench/index.html"
 
@@ -44,6 +61,52 @@ def inventory(lock, catalog):
     return cells
 
 
+def _scoped_comparisons(report, roster, catalog):
+    """Return in-scope (`core`) paired comparisons even when reading legacy 9-panel reports."""
+    if report.get("scope") == CORE_SCOPE:
+        return report.get("comparisons", [])
+    models = report["models"]
+    scoped = {}
+    for name, m in models.items():
+        vis = (m.get("results", {}).get("common", {}) or {}).get("visual")
+        if vis:
+            scoped[name] = filter_visual_summary(vis, CORE_SCOPE, catalog)
+    out = []
+    for base, cand in roster.get("comparisons", []):
+        if base not in scoped or cand not in scoped:
+            continue
+        a, b = scoped[base], scoped[cand]
+        auc_d = b["macro_auroc"] - a["macro_auroc"]
+        rec_d = b["macro_recall"] - a["macro_recall"]
+        above = b["above_5pct_far"]
+        far_note = (f"FAR > 5% on {len(above)}/{b['panel_count']} panels (max {b['worst_far']:.1%})"
+                    if above else f"all {b['panel_count']} panels <= 5% FAR")
+        out.append(dict(
+            baseline=base,
+            candidate=cand,
+            scope=CORE_SCOPE,
+            auroc_delta=auc_d,
+            auroc_ci95=None,
+            delta=rec_d,
+            calibration_ci95=None,
+            verdict=f"In-scope delta ({far_note}); rerun compare/history for core 95% CIs",
+        ))
+    return out
+
+
+def _enrich_temporal(results, catalog):
+    """Ensure every visual result includes standard AP@50/75/95 temporal summaries."""
+    enriched = {}
+    for policy_name, modes in results.items():
+        enriched[policy_name] = {}
+        for mode, summary in modes.items():
+            if mode == "visual" and "temporal_visual" not in summary:
+                core_agg = filter_visual_summary(summary, CORE_SCOPE, catalog)
+                summary = dict(summary, temporal_visual=core_agg["temporal_visual"])
+            enriched[policy_name][mode] = summary
+    return enriched
+
+
 def payload(lock, catalog, roster, report, status):
     if report.get("suite") != lock["digest"] or status.get("suite") != lock["digest"]:
         raise ValueError("Report and queue must match the frozen suite")
@@ -64,13 +127,30 @@ def payload(lock, catalog, roster, report, status):
         row["difficulty"] = ("unrated" if median is None else "hard" if median < .75 else
                              "medium" if median < .9 else "easy")
     test = [r for r in lock["rows"] if r["split"] == "test"]
-    return dict(cells=cells, suites=catalog["suites"], panels=catalog["panels"],
-                references=catalog["references"], release=lock["version"], digest=lock["digest"],
-                entries=len(test), unique=len({r["sha256"] for r in test}),
-                roster=list(roster["models"]), aliases=roster["aliases"],
-                models={name: {"results": m["results"], "audio": m["audio"], "step": m.get("step")}
+    core_cells = [c for c in cells if c["mode"] == "visual" and c.get("scope") == CORE_SCOPE]
+    profiles = roster.get("training_profiles", {})
+    model_training = roster.get("model_training", {})
+    training = {}
+    for name in roster["models"]:
+        prof_key = model_training.get(name)
+        prof = profiles.get(prof_key, {}) if prof_key else {}
+        training[name] = {
+            "profile": prof_key,
+            "label": prof.get("label", ""),
+            "panels": prof.get("panels", []),
+            "generators": prof.get("generators", []),
+        }
+    return dict(cells=cells, scopes=catalog.get("scopes", {}), suites=catalog["suites"],
+                panels=catalog["panels"], references=catalog["references"], release=lock["version"],
+                digest=lock["digest"], entries=len(test), unique=len({r["sha256"] for r in test}),
+                core_panels=len({c["panel"] for c in core_cells}),
+                core_generators=len(core_cells),
+                core_edits=sum(c["positive"] for c in core_cells),
+                roster=list(roster["models"]), aliases=roster["aliases"], training=training,
+                models={name: {"results": _enrich_temporal(m["results"], catalog),
+                               "audio": m["audio"], "step": m.get("step")}
                         for name, m in models.items()},
-                comparisons=report.get("comparisons", []),
+                comparisons=_scoped_comparisons(report, roster, catalog),
                 status=status["state"], updated=status["updated"], jobs=status["jobs"])
 
 
@@ -119,13 +199,14 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("--serve", action="store_true", help="Serve live results on localhost")
+    cli.add_argument("--serve", action="store_true", help="Serve live results over HTTP")
+    cli.add_argument("--host", default="127.0.0.1", help="Bind address (use 0.0.0.0 for LAN access)")
     cli.add_argument("--port", type=int, default=8766)
     cli.add_argument("--out", type=Path, default=HISTORY / "hostbench.html")
     args = cli.parse_args()
     if args.serve:
-        with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
-            print(f"HoSTBench at http://127.0.0.1:{args.port}/", flush=True)
+        with ThreadingHTTPServer((args.host, args.port), Handler) as server:
+            print(f"HoSTBench at http://{args.host}:{args.port}/", flush=True)
             server.serve_forever()
     else:
         write_page(args.out)

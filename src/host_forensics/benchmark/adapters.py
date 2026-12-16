@@ -75,29 +75,35 @@ class V5(Detector):
     audio = True
 
     def __init__(self, saved, device):
-        from host_forensics.models.v5 import HoSTV5, ENCODERS
+        from host_forensics.models.v5 import ENCODERS, VISUAL_ENCODERS, HoSTV5
         cfg = saved["config"]
-        if cfg.get("version") not in ("5.1", "5.2") or cfg.get("encoders") != ENCODERS:
-            raise ValueError("This adapter requires v5.1/5.2 and its pinned encoders. Export other versions separately.")
+        visual_only = bool(cfg.get("visual_only", False))
+        expected_encoders = VISUAL_ENCODERS if visual_only else ENCODERS
+        if cfg.get("version") not in ("5.1", "5.2", "5.3") or cfg.get("encoders") != expected_encoders:
+            raise ValueError("This adapter requires v5.1/5.2/5.3 and its pinned encoders. Export other versions separately.")
+        self.audio = not visual_only
         self.step = saved["step"]
         self.policy = saved["calibration"]
         self.device = device
-        self.model = HoSTV5(cfg["width"], cfg["mode"], not cfg["no_mouth"],
-                            lora_rank=cfg.get("lora_rank", 0), dual_host=cfg.get("dual_host", False))
+        self.model = HoSTV5(
+            cfg["width"], cfg["mode"], not cfg["no_mouth"],
+            lora_rank=cfg.get("lora_rank", 0), dual_host=cfg.get("dual_host", False),
+            visual_only=visual_only,
+        )
         self.model.load_trainable_state_dict(saved["model"])
         self.model.to(device).eval()
         torch.backends.mha.set_fastpath_enabled(False)
 
-    def inputs(self, path, start):
+    def inputs(self, path, start, visual_only=False):
         from host_forensics.data.v5 import View, sample
-        return sample(View(path, -1, -1), start)
+        return sample(View(path, -1, -1), start, visual_only=(not self.audio) or visual_only)
 
     def window(self, path, start, length, mode):
-        item = self.inputs(path, start)
+        item = self.inputs(path, start, visual_only=(mode == "visual"))
         if mode == "visual":
             item["amask"].fill(False)
             item["audio"].fill(0)
-        batch = {k: torch.from_numpy(v).unsqueeze(0).to(self.device) for k, v in item.items()}
+        batch = {k: torch.as_tensor(v).unsqueeze(0).to(self.device) for k, v in item.items()}
         out = self.model(batch)  # Match FP32 single-recording inference.
         values, events = [None, None], [[], []]
         for k, present in enumerate(out["valid"][0].any(-1).tolist()):
@@ -134,9 +140,9 @@ class V50(V5):
         self.model.to(device).eval()
         torch.backends.mha.set_fastpath_enabled(False)
 
-    def inputs(self, path, start):
+    def inputs(self, path, start, visual_only=False):
         from .v50 import inputs
-        return inputs(path, start)
+        return inputs(path, start, visual_only=visual_only)
 
 
 class SilentPrior(torch.nn.Module):
@@ -181,9 +187,11 @@ class Legacy(Detector):
         self.model.to(device).eval()
 
     def window(self, path, start, length, mode):
+        skip_audio = (mode == "visual") or (not self.audio)
         x = self.decode(path, self.cfg.train.num_frames, self.cfg.backbone.img_size,
-                        self.cfg.backbone.sample_rate, max_duration_sec=4., start_sec=start)
-        present = mode != "visual" and self.audio and x["has_audio"]
+                        self.cfg.backbone.sample_rate, max_duration_sec=4., start_sec=start,
+                        skip_audio=skip_audio)
+        present = (not skip_audio) and x["has_audio"]
         audio = x["audio"][None].to(self.device) if present else None
         with self.model._inference_amp_context(self.device):
             out = self.model(x["video"][None].to(self.device), audio=audio, duration_sec=x["duration_sec"])
@@ -198,11 +206,60 @@ class Legacy(Detector):
         return scores, events, None
 
 
+class V6(Detector):
+    audio = False
+
+    def __init__(self, saved, device):
+        from host_forensics.models.v6 import VISUAL_ENCODERS, HoSTV6
+        cfg = saved["config"]
+        if not str(cfg.get("version", "")).startswith("6.") or cfg.get("encoders") != VISUAL_ENCODERS:
+            raise ValueError("This adapter requires HoST v6.x with its pinned visual encoder.")
+        self.step = saved["step"]
+        self.policy = saved["calibration"]
+        self.device = device
+        self.model = HoSTV6(
+            width=cfg["width"],
+            mode=cfg["mode"],
+            fast=not cfg.get("no_mouth", False),
+            vision_chunk=cfg.get("vision_chunk", 128),
+            lora_rank=cfg.get("lora_rank", 8),
+            lora_blocks=cfg.get("lora_blocks", 6),
+            principal_rank=cfg.get("principal_rank", 64),
+        )
+        self.model.load_trainable_state_dict(saved["model"])
+        self.model.to(device).eval()
+        torch.backends.mha.set_fastpath_enabled(False)
+
+    def window(self, path, start, length, mode):
+        from host_forensics.data.v6 import View, sample
+        item = sample(View(path, -1, -1), start)
+        batch = {k: torch.as_tensor(v).unsqueeze(0).to(self.device) for k, v in item.items()}
+        out = self.model(batch)
+        values, events = [None, None], [[], []]
+        if bool(out["has_valid"][0, 0].item()):
+            values[0] = out["score"][0, 0].item()
+            logits = out["logits"][0, 0].float().cpu().numpy()
+            valid = out["valid"][0, 0].cpu().numpy()
+            offsets = out["bounds"][0, 0].float().cpu().numpy()
+            for i in np.argsort(-logits)[:12]:
+                t = start + (int(i) + 0.5) / 20.0
+                if valid[i] and t < length:
+                    lo, hi = offsets[i].tolist()
+                    a, b = max(start, t - lo), min(start + 4.0, length, t + hi)
+                    if b > a:
+                        events[0].append((float(logits[i]), a, b, t))
+        return values, events, (int(item["visible"].sum()), int(item["valid"].sum()))
+
+
 def load_model(path, device):
     with torch.serialization.safe_globals([c for c in vars(config).values() if is_dataclass(c)]):
         saved = torch.load(path, map_location="cpu", weights_only=True)
     if isinstance(saved.get("config"), config.HoSTConfig):
         cls = Legacy
     else:
-        cls = V5 if "version" in saved["config"] else V50
+        ver = str(saved["config"].get("version", ""))
+        if ver.startswith("6."):
+            cls = V6
+        else:
+            cls = V5 if "version" in saved["config"] else V50
     return cls(saved, torch.device(device))

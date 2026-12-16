@@ -6,6 +6,7 @@ for dataset manifest preparation and direct CLI inference (`host-detect infer --
 
 from __future__ import annotations
 
+from functools import lru_cache
 import json
 from pathlib import Path
 import shutil
@@ -32,9 +33,9 @@ def _resolve_media_bin(name: str) -> str:
     return name
 
 
-def probe_media_info(video_path: str | Path) -> dict[str, Any]:
-    """Inspect container duration, resolution, frame count, and audio stream presence via `ffprobe`."""
-    path_str = str(video_path)
+@lru_cache(maxsize=8192)
+def _probe_media_info_cached(path_str: str) -> tuple[float, bool, int, int]:
+    """Cached ffprobe container lookup (avoids re-spawning ffprobe on every sliding window)."""
     cmd = [
         _resolve_media_bin("ffprobe"),
         "-v",
@@ -51,7 +52,7 @@ def probe_media_info(video_path: str | Path) -> dict[str, Any]:
     streams = info.get("streams", [])
     has_video = any(s.get("codec_type") == "video" for s in streams)
     if not has_video:
-        raise ValueError(f"No video stream found in {video_path}")
+        raise ValueError(f"No video stream found in {path_str}")
 
     has_audio = any(s.get("codec_type") == "audio" for s in streams)
     v_stream = next(s for s in streams if s.get("codec_type") == "video")
@@ -60,9 +61,14 @@ def probe_media_info(video_path: str | Path) -> dict[str, Any]:
 
     raw_dur = info.get("format", {}).get("duration")
     duration_sec = float(raw_dur) if raw_dur is not None else 4.0
+    return max(duration_sec, 0.1), has_audio, width, height
 
+
+def probe_media_info(video_path: str | Path) -> dict[str, Any]:
+    """Inspect container duration, resolution, frame count, and audio stream presence via `ffprobe`."""
+    duration_sec, has_audio, width, height = _probe_media_info_cached(str(video_path))
     return {
-        "duration_sec": max(duration_sec, 0.1),
+        "duration_sec": duration_sec,
         "has_audio": has_audio,
         "width": width,
         "height": height,
@@ -94,6 +100,7 @@ def extract_video_and_audio_ffmpeg(
     start_sec: float = 0.0,
     aspect_mode: str = "center_crop",
     normalize_imagenet: bool = True,
+    skip_audio: bool = False,
 ) -> dict[str, Any]:
     """Decode uniformly sampled RGB frames `(T, 3, H, W)` and 16 kHz mono audio `(L_a,)` via FFmpeg."""
     meta = probe_media_info(video_path)
@@ -148,7 +155,7 @@ def extract_video_and_audio_ffmpeg(
         video = (video - mean) / std
 
     target_audio_len = int(round(sample_rate * clip_dur))
-    has_audio = bool(meta["has_audio"])
+    has_audio = (not skip_audio) and bool(meta["has_audio"])
     if has_audio:
         a_cmd = [_resolve_media_bin("ffmpeg"), "-v", "error"]
         if safe_start > 0.0:

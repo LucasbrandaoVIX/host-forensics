@@ -22,6 +22,8 @@ FAST_FRAMES = 80  # 4.0 s at 20 Hz (1:1 with 50 ms timeline bins; avoids 24 vs 2
 CTX_FRAMES = 16   # 4.0 s at 4 Hz
 CTX_IDX = np.round(np.linspace(0, FAST_FRAMES - 1, CTX_FRAMES)).astype(int)
 MAX_DECODE_SIDE = 512
+MAX_BORDER_MAE = 10.0
+FFPP_TRAIN_METHODS = ("Deepfakes", "Face2Face", "FaceSwap", "NeuralTextures")
 
 
 def bucket(s):
@@ -44,12 +46,15 @@ class Group:
     views: list[View]
 
 
-def paired_folds():
+def paired_folds(max_border_mae=MAX_BORDER_MAE):
     """Reserve compact source/driver neighborhoods per language before seeing scores."""
     import re
     import pyarrow as pa
 
-    rows = json.loads((ROOT / "paired/pairs.json").read_text())
+    rows = [
+        r for r in json.loads((ROOT / "paired/pairs.json").read_text())
+        if float(r.get("border_mae", 0.0)) <= max_border_mae
+    ]
     table = pa.ipc.open_stream(str(ROOT / "data-00000-of-00001.arrow")).read_all()
     paths = {hashlib.sha256(p.encode()).hexdigest(): Path(p).stem
              for p in table["video_path"].to_pylist() if "/liveportrait/" in p}
@@ -111,7 +116,41 @@ def paired_folds():
     return output
 
 
-def manifests(lav_root, lav_meta):
+def _ffpp_strict_groups(ffpp_root):
+    """Load strictly pair-disjoint FF++ c23 train (<720) and dev (720..859) groups.
+
+    Excludes FaceShifter (kept zero-shot) and requires BOTH target and donor IDs to lie
+    inside the same split so zero identities leak into HoSTBench test IDs (860..999).
+    """
+    ff = Path(ffpp_root).expanduser()
+    orig_dir = ff / "original"
+    if not orig_dir.is_dir():
+        raise FileNotFoundError(f"FF++ original directory not found: {orig_dir}")
+    origs = {p.stem: p for p in orig_dir.glob("*.mp4")}
+    out = {"train": [], "dev": []}
+    for method in FFPP_TRAIN_METHODS:
+        mdir = ff / method
+        if not mdir.is_dir():
+            continue
+        for p in sorted(mdir.glob("*.mp4")):
+            parts = p.stem.split("_")
+            if len(parts) < 2 or not (parts[0].isdigit() and parts[1].isdigit()):
+                continue
+            t_id, s_id = int(parts[0]), int(parts[1])
+            orig = origs.get(parts[0])
+            if orig is None:
+                continue
+            if t_id < 720 and s_id < 720:
+                part = "train"
+            elif 720 <= t_id < 860 and 720 <= s_id < 860:
+                part = "dev"
+            else:
+                continue
+            out[part].append(Group("ffpp", f"ff/{parts[0]}", [View(str(orig), 0, -1), View(str(p), 1, -1)]))
+    return out
+
+
+def manifests(lav_root, lav_meta, ffpp_root=None, max_border_mae=MAX_BORDER_MAE):
     """Use development for selection, calibration once, and never read test media."""
     split = {k: defaultdict(list) for k in ("train", "dev", "cal")}
 
@@ -145,7 +184,7 @@ def manifests(lav_root, lav_meta):
                  for v in (0, 1)]
         add(part, "mozaic", name[8:19], views)
 
-    for part, r in paired_folds():
+    for part, r in paired_folds(max_border_mae=max_border_mae):
         m = r["method"]
         real, fake = r["files"]
         # TalkLip swaps driving speech; omit audio supervision on TalkLip.
@@ -162,6 +201,12 @@ def manifests(lav_root, lav_meta):
             add(r["split"], "lavdf", r["original"],
                 [View(str(real), 0, 0, ()), View(str(fake), 1, int(r["modify_audio"]),
                                                intervals, r["duration"])])
+
+    if ffpp_root:
+        ff_groups = _ffpp_strict_groups(ffpp_root)
+        for part, gs in ff_groups.items():
+            split[part]["ffpp"].extend(gs)
+
     if any(not split["train"][m] for m in ("mozaic", "liveportrait", "talklip", "lavdf")):
         raise ValueError("Missing required v5.1 training group")
     for part, sets in split.items():
@@ -169,10 +214,12 @@ def manifests(lav_root, lav_meta):
     return split
 
 
-def pair(group, rng):
+def pair(group, rng, visual_only=False):
     if group.method != "mozaic":
         return group.views
     v = group.views
+    if visual_only:
+        return v[0], v[1]
     base = 2 if rng.random() < 0.75 else 0
     if rng.random() < 0.5:
         i = rng.choice([base, 4])
@@ -181,9 +228,25 @@ def pair(group, rng):
     return v[base + i], v[4 + i]
 
 
-def draw(sets, rng, local):
+def draw(sets, rng, local, visual_only=False):
     # Sample the source first, then its derivative, so repeated clips don't dominate.
-    if local:
+    if visual_only:
+        has_ffpp = bool(sets.get("ffpp"))
+        if local:
+            if has_ffpp:
+                methods = ("liveportrait", "talklip", "ffpp", "mozaic", "lavdf", "inswapper")
+                weights = (26.0, 20.0, 20.0, 15.0, 13.0, 6.0)
+            else:
+                methods = ("liveportrait", "talklip", "mozaic", "lavdf", "inswapper")
+                weights = (32.0, 24.0, 20.0, 16.0, 8.0)
+        else:
+            if has_ffpp:
+                methods = ("ffpp", "mozaic", "liveportrait", "lavdf", "inswapper")
+                weights = (30.0, 25.0, 20.0, 17.5, 7.5)
+            else:
+                methods = ("mozaic", "liveportrait", "lavdf", "inswapper")
+                weights = (40.0, 28.0, 22.0, 10.0)
+    elif local:
         methods = ("talklip", "liveportrait", "mozaic", "inswapper", "freevc", "lavdf")
         weights = (20.0, 30.0, 25.0, 7.5, 5.0, 12.5)
     else:
@@ -217,11 +280,12 @@ def _aspect_dims(w, h, max_side=MAX_DECODE_SIDE):
     return nw, nh
 
 
-def decode_window(path, start, virtual_fps=None, max_dur=4.0):
+def decode_window(path, start, virtual_fps=None, max_dur=4.0, visual_only=False):
     """Decode a window up to max_dur (<=4s) preserving aspect ratio, without cross-stream break.
 
     Samples onto a 20 Hz (80-frame) grid so 24 fps, 25 fps, and 30 fps footage
     all advance >1 source frame per step (zero 24-vs-25 fps duplicate-frame leak).
+    When visual_only=True, skips audio demuxing, decoding, and resampling entirely.
     """
     max_dur = float(min(4.0, max(0.5, max_dur)))
     raw_frames, timestamps = [], []
@@ -234,12 +298,12 @@ def decode_window(path, start, virtual_fps=None, max_dur=4.0):
         dw, dh = _aspect_dims(v.codec_context.width or 256, v.codec_context.height or 256)
         origin = float((v.start_time or 0) * v.time_base)
         streams = [v]
-        has_aud = bool(c.streams.audio)
+        has_aud = (not visual_only) and bool(c.streams.audio)
         if has_aud:
             streams.append(c.streams.audio[0])
         if start > 1:
             c.seek(int((start + origin) * 1e6), backward=True)
-        resample = av.AudioResampler(format="fltp", layout="mono", rate=16000)
+        resample = av.AudioResampler(format="fltp", layout="mono", rate=16000) if has_aud else None
         v_done = False
         a_done = not has_aud
         for f in c.decode(*streams):
@@ -464,11 +528,13 @@ def _apply_audio_aug(audio, amask, audio_aug):
 
 
 def sample(view, start, aug=None, audio_aug=None, ctx_box=None, virtual_fps=None,
-           max_dur=4.0, return_box=False):
-    frames, valid, audio, amask = decode_window(view.file, start, virtual_fps=virtual_fps, max_dur=max_dur)
+           max_dur=4.0, return_box=False, visual_only=False):
+    frames, valid, audio, amask = decode_window(
+        view.file, start, virtual_fps=virtual_fps, max_dur=max_dur, visual_only=visual_only
+    )
     if aug is not None:
         frames = _apply_video_aug(frames, aug)
-    if audio_aug is not None and amask.any():
+    if (not visual_only) and audio_aug is not None and amask.any():
         audio = _apply_audio_aug(audio, amask, audio_aug)
     track, visible = track_native(frames, valid)
     h, w = frames.shape[1:3]
@@ -520,9 +586,9 @@ def _sample_audio_aug(rng):
     )
 
 
-def training_pair(group, seed):
+def training_pair(group, seed, visual_only=False):
     rng = random.Random(seed)
-    a, b = pair(group, rng)
+    a, b = pair(group, rng, visual_only=visual_only)
     length = min(duration(a.file), duration(b.file))
     max_start = max(0.0, length - 4.0)
     start = rng.random() * max_start
@@ -534,12 +600,13 @@ def training_pair(group, seed):
     # Apply identical geometry (flip + shared ctx_box), but vary compression/fps/bandwidth
     # independently 40% of the time so the network cannot solve pairs via bitrate/fps/sample-rate.
     shared_v_aug = _sample_video_aug(rng, flip)
-    shared_a_aug = _sample_audio_aug(rng)
+    shared_a_aug = None if visual_only else _sample_audio_aug(rng)
     vfps_shared = rng.choice([None, None, 14.0, 16.0, 18.0, 20.0])
 
     if rng.random() < 0.40:
         v_aug_a, v_aug_b = _sample_video_aug(rng, flip), _sample_video_aug(rng, flip)
-        a_aug_a, a_aug_b = _sample_audio_aug(rng), _sample_audio_aug(rng)
+        a_aug_a = None if visual_only else _sample_audio_aug(rng)
+        a_aug_b = None if visual_only else _sample_audio_aug(rng)
         vfps_a = rng.choice([None, 14.0, 16.0, 18.0, 20.0])
         vfps_b = rng.choice([None, 14.0, 16.0, 18.0, 20.0])
     else:
@@ -554,12 +621,12 @@ def training_pair(group, seed):
         win_dur = rng.uniform(2.0, win_dur)
 
     x, ctx_box = sample(a, start, aug=v_aug_a, audio_aug=a_aug_a,
-                        virtual_fps=vfps_a, max_dur=win_dur, return_box=True)
+                        virtual_fps=vfps_a, max_dur=win_dur, return_box=True, visual_only=visual_only)
     y = sample(b, start, aug=v_aug_b, audio_aug=a_aug_b,
-               ctx_box=ctx_box, virtual_fps=vfps_b, max_dur=win_dur)
+               ctx_box=ctx_box, virtual_fps=vfps_b, max_dur=win_dur, visual_only=visual_only)
 
     # Compositional audio-only training examples preserve exact authentic pixels.
-    if group.method == "lavdf" and b.audio and rng.random() < 0.33:
+    if (not visual_only) and group.method == "lavdf" and b.audio and rng.random() < 0.33:
         for k in ("context", "track", "mouth", "visible", "valid"):
             y[k] = x[k]
         for k in ("labels", "event", "bounds"):
@@ -567,6 +634,9 @@ def training_pair(group, seed):
     return x, y
 
 
-def windows(view):
-    end = max(0.0, duration(view.file) - 4.0)
+def windows(view, max_dur=None):
+    dur = duration(view.file)
+    if max_dur is not None:
+        dur = min(dur, float(max_dur))
+    end = max(0.0, dur - 4.0)
     return [*np.arange(0.0, end, 2.0).tolist(), end]
