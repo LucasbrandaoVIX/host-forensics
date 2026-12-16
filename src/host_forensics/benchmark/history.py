@@ -139,7 +139,12 @@ def render(report, plan, status, overlap):
             g = detection_grade(summary.get("macro_auroc"), summary.get("macro_recall"), mean_far)
         return "—" if g is None else f"{g['letter']} ({g['score']:.0f})"
 
-    scope_desc = ("in-scope edited real human videos (`core`: 8 panels, 18 generators; "
+    core_panels_n, core_gens_n = 0, 0
+    if done:
+        sample_core = (track(done[0]).get("scope_summaries", {}).get(CORE_SCOPE, {}) or {})
+        core_panels_n = sample_core.get("panel_count") or len(sample_core.get("panels") or {})
+        core_gens_n = sample_core.get("generator_count") or 0
+    scope_desc = (f"in-scope edited real human videos (`core`: {core_panels_n} panels, {core_gens_n} generators; "
                   "excluding `thb_6` and 6 `df40_14` I2V/avatar generators)"
                   if scope == CORE_SCOPE else "all visual panels")
 

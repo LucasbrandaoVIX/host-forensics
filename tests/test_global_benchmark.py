@@ -395,3 +395,56 @@ def test_group_shares_only_matching_decodes_and_resumes(tmp_path, monkeypatch):
     assert len(a["predictions"]) < len(b["predictions"])
     c = runner.run(lock, cfg, jobs[1][0], "1", "cpu", "fixture", tmp_path / "cache")
     assert c["predictions"] == b["predictions"] and c["reused"] == len(c["predictions"])
+
+
+def test_incremental_export_reuses_old_predictions_and_scores_only_new_rows(tmp_path, monkeypatch):
+    from host_forensics.benchmark import runner
+
+    lock, _ = fixture()
+    cfg = dict(version="example", roots={"sample": str(tmp_path)})
+    for r in lock["rows"]:
+        path = tmp_path / r["file"]
+        path.write_text(r["id"])
+        r["sha256"] = sha(path)
+    lock["digest"] = identity(lock)
+    ckpt = tmp_path / "model.pt"
+    ckpt.write_text("weights-v1")
+
+    scored_paths = []
+
+    class Stub(Detector):
+        policy = dict(center=[0., 0.], spread=[1., 1.], visual=1., av=1.)
+        audio = True
+
+        def window(self, path, start, length, mode):
+            scored_paths.append((path, mode))
+            return [1.5, 2.5 if mode == "av" else None], [[], []], None
+
+    monkeypatch.setattr(runner, "load_model", lambda *args: Stub())
+    first = runner.run_group(lock, cfg, [(ckpt, "m1", "exp")], "cpu")[0]
+    first_count = len(scored_paths)
+    assert first_count == len(first["predictions"])
+
+    # Extend the lock with 2 new visual-only rows (audio=None)
+    new_rows = deepcopy(lock["rows"])
+    for idx, (vis, gen) in enumerate([(0, "real"), (1, "Diff2Lip")], start=100):
+        f = tmp_path / f"new_{idx}"
+        f.write_text(f"new-media-{idx}")
+        new_rows.append(dict(
+            id=f"av1mpp_diff2lip/{idx}", root="sample", file=f.name, panel="av1mpp_diff2lip",
+            split="test", source=f"eng_{idx}", sha256=sha(f), duration=4.,
+            visual=vis, audio=None, generator=gen, intervals=[[1., 2.]] if vis else [],
+        ))
+    new_lock = dict(rows=new_rows, version="example", profile="full")
+    new_lock["digest"] = identity(new_lock)
+
+    scored_paths.clear()
+    updated = runner.run_group(
+        new_lock, cfg, [(ckpt, "m1", "exp")], "cpu", visual_only=True, existing_exports={"m1": first}
+    )[0]
+    # Only the 2 new rows should have been scored; all prior visual + AV predictions carried over!
+    assert len(scored_paths) == 2
+    assert updated["audio"] is True
+    assert updated["reused"] == len(first["predictions"])
+    assert len(updated["predictions"]) == len(first["predictions"]) + 2
+    validate_export(new_lock, updated)

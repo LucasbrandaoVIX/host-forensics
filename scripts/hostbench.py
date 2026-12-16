@@ -128,13 +128,25 @@ def payload(lock, catalog, roster, report, status):
                              "medium" if median < .9 else "easy")
     test = [r for r in lock["rows"] if r["split"] == "test"]
     core_cells = [c for c in cells if c["mode"] == "visual" and c.get("scope") == CORE_SCOPE]
+    profiles = roster.get("training_profiles", {})
+    model_training = roster.get("model_training", {})
+    training = {}
+    for name in roster["models"]:
+        prof_key = model_training.get(name)
+        prof = profiles.get(prof_key, {}) if prof_key else {}
+        training[name] = {
+            "profile": prof_key,
+            "label": prof.get("label", ""),
+            "panels": prof.get("panels", []),
+            "generators": prof.get("generators", []),
+        }
     return dict(cells=cells, scopes=catalog.get("scopes", {}), suites=catalog["suites"],
                 panels=catalog["panels"], references=catalog["references"], release=lock["version"],
                 digest=lock["digest"], entries=len(test), unique=len({r["sha256"] for r in test}),
                 core_panels=len({c["panel"] for c in core_cells}),
                 core_generators=len(core_cells),
                 core_edits=sum(c["positive"] for c in core_cells),
-                roster=list(roster["models"]), aliases=roster["aliases"],
+                roster=list(roster["models"]), aliases=roster["aliases"], training=training,
                 models={name: {"results": _enrich_temporal(m["results"], catalog),
                                "audio": m["audio"], "step": m.get("step")}
                         for name, m in models.items()},

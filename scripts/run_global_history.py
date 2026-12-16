@@ -103,7 +103,15 @@ def reserve_mib(group, registry, visual_only=False):
 
 def worker(names, lock, cfg, plan, visual_only=False):
     jobs = [(checkpoint(plan["models"][n]), n, exposure(plan["models"][n])) for n in names]
-    results = run_group(lock, cfg, jobs, "cuda", ROOT / "cache", visual_only=visual_only)
+    existing = {}
+    for ckpt, n, _ in jobs:
+        prior = EXPORTS / (n + ".json")
+        if prior.is_file():
+            data = read(prior)
+            if data.get("name") == n and data.get("checkpoint") == sha(ckpt):
+                existing[n] = data
+    results = run_group(lock, cfg, jobs, "cuda", ROOT / "cache",
+                        visual_only=visual_only, existing_exports=existing)
     for export in results:
         atomic(EXPORTS / (export["name"] + ".json"), export)
 
@@ -146,12 +154,15 @@ def supervise(lock, cfg, plan, parallel, visual_only=False):
             pass
         print(state["updated"], message, flush=True)
 
-    def collect(name):
+    def collect(name, allow_prior_digest=False):
         path = EXPORTS / (name + ".json")
         data = read(path)
         if (data["name"] != name or data["checkpoint"] != sha(registry[name])
                 or data["environment"]["device"] != "cuda"):
             raise ValueError(f"Stale export {path}")
+        if allow_prior_digest and data.get("digest") != lock["digest"]:
+            state["jobs"][name] = "queued (delta)"
+            return False
         validate_export(lock, data)
         exports[name] = data
         state["jobs"][name] = "scored"
@@ -161,6 +172,7 @@ def supervise(lock, cfg, plan, parallel, visual_only=False):
                 atomic(EXPORTS / (alias + ".json"), alt)
                 exports[alias] = alt
                 state["jobs"][alias] = "scored"
+        return True
 
     def score_groups():
         queued = [([n for n in group if n not in exports], False) for group in groups]
@@ -177,7 +189,8 @@ def supervise(lock, cfg, plan, parallel, visual_only=False):
                     del active[proc]
                     finished.extend(group)
                     for name in group:
-                        if (EXPORTS / (name + ".json")).is_file():
+                        exp_path = EXPORTS / (name + ".json")
+                        if rc == 0 and exp_path.is_file() and read(exp_path).get("digest") == lock["digest"]:
                             collect(name)
                         elif retry:
                             state["jobs"][name] = f"worker failed ({rc})"
@@ -234,7 +247,7 @@ def supervise(lock, cfg, plan, parallel, visual_only=False):
     try:
         for n in names:
             if n not in plan["aliases"] and (EXPORTS / (n + ".json")).is_file():
-                collect(n)
+                collect(n, allow_prior_digest=True)
         publish("Checking full lock")
         check(lock, cfg)
         if "v5.2" not in exports:

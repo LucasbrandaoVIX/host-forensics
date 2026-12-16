@@ -86,6 +86,83 @@ def check(lock, cfg, verify_media=True):
                 raise ValueError(f"Changed input {r['id']}")
 
 
+def build_av1mpp_rows(records, root_dir, seed, smoke=False, hashed=None, dur_fn=None):
+    """Build deterministic visual-only AV-Deepfake1M++ panels with verified temporal bounds."""
+    if dur_fn is None:
+        from host_forensics.data.v5 import duration as dur_fn
+    if hashed is None:
+        hashed = lru_cache(None)(sha)
+    root_dir = Path(root_dir).expanduser()
+    rows = []
+
+    def select_clean(panel_name, candidates, n, generator, visual_label):
+        items = sorted(candidates, key=lambda r: r["rel_path"])
+        random.Random(seed).shuffle(items)
+        target = 1 if smoke else n
+        picked = []
+        seen_sha = {r["sha256"] for r in rows if r["panel"] == panel_name}
+        for r in items:
+            if len(picked) >= target:
+                break
+            path = root_dir / r["rel_path"]
+            if not path.is_file():
+                continue
+            dur = round(float(dur_fn(str(path))), 6)
+            if dur <= 0.5:
+                continue
+            if panel_name.startswith("av1mpp_lrs3_") and dur > 25.5:
+                continue
+            intervals = r["visual_fake_segments"] if visual_label else []
+            if visual_label and (not intervals or any(not (0 <= s < e <= dur + 0.05) for s, e in intervals)):
+                continue
+            digest_sha = hashed(path)
+            if digest_sha in seen_sha:
+                continue
+            seen_sha.add(digest_sha)
+            rel = str(path.relative_to(root_dir))
+            key = f"av1mpp/{rel}"
+            picked.append(dict(
+                id=f"{panel_name}/{key}",
+                panel=panel_name,
+                root="av1mpp",
+                file=rel,
+                split="test",
+                source=r["source_group"],
+                generator=generator,
+                visual=visual_label,
+                audio=None,
+                intervals=intervals,
+                duration=dur,
+                sha256=digest_sha,
+            ))
+        if len(picked) < target:
+            raise ValueError(f"Incomplete AV-Deepfake1M++ cohort {panel_name}/{generator}: need {target}, found {len(picked)}")
+        rows.extend(picked)
+
+    # 1. EngageNet HD silent Diff2Lip (unseen diffusion lip-sync)
+    diff_reals = [r for r in records if r["panel"] == "av1mpp_diff2lip" and r["label"] == 0]
+    diff_fakes = [r for r in records if r["panel"] == "av1mpp_diff2lip" and r["label"] == 1 and not r.get("is_pure_delete")]
+    select_clean("av1mpp_diff2lip", diff_reals, 80, "real", 0)
+    select_clean("av1mpp_diff2lip", diff_fakes, 80, "Diff2Lip", 1)
+
+    # 2. LRS3 Clean (unseen TED-talk domain, TalkLip visual-modified)
+    lrs_c_reals = [r for r in records if r["panel"] == "av1mpp_lrs3_clean" and r["label"] == 0 and r["video_frames"] <= 630]
+    lrs_c_fakes = [r for r in records if r["panel"] == "av1mpp_lrs3_clean" and r["label"] == 1
+                   and r["modify_type"] == "visual_modified" and not r.get("is_pure_delete") and r["video_frames"] <= 630]
+    select_clean("av1mpp_lrs3_clean", lrs_c_reals, 80, "real", 0)
+    select_clean("av1mpp_lrs3_clean", lrs_c_fakes, 80, "TalkLip", 1)
+
+    # 3. LRS3 Perturbed (real-world video degradations p1 / p2 / p3, matched duration <= 25s)
+    for bucket in ("p1", "p2", "p3"):
+        p_reals = [r for r in records if r["panel"] == f"av1mpp_lrs3_{bucket}" and r["label"] == 0 and r["video_frames"] <= 630]
+        p_fakes = [r for r in records if r["panel"] == f"av1mpp_lrs3_{bucket}" and r["label"] == 1
+                   and r["modify_type"] == "visual_modified" and not r.get("is_pure_delete") and r["video_frames"] <= 630]
+        select_clean("av1mpp_lrs3_perturbed", p_reals, 30, "real", 0)
+        select_clean("av1mpp_lrs3_perturbed", p_fakes, 30, f"TalkLip-{bucket}", 1)
+
+    return rows
+
+
 def build(cfg, profile):
     from host_forensics.data.v5 import duration
 
@@ -175,6 +252,13 @@ def build(cfg, profile):
             r = groups[v, a][name]
             add("lavdf", "lav", lav / name, ("joint" if a else "visual") if v else "real",
                 v, a, "lav/" + Path(r["original"] or name).stem, r["fake_periods"])
+
+    if cfg.get("av1mpp_manifest") and "av1mpp" in locations:
+        av1mpp_root = locations["av1mpp"]
+        av_rows = build_av1mpp_rows(
+            read(cfg["av1mpp_manifest"]), av1mpp_root, cfg["seed"], smoke=smoke, hashed=hashed, dur_fn=duration
+        )
+        rows.extend(av_rows)
 
     # One native RR recording per known source. Unknown TalkLip audio never enters either fit.
     if not smoke:

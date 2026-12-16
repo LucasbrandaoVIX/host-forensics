@@ -97,6 +97,29 @@
         "LatentSync": {"suite": "lip", "scope": "core", "year": 2024, "source": "https://arxiv.org/abs/2412.09262"},
         "LatentSync+F5-TTS": {"suite": "joint", "scope": "out_of_scope_audio", "components": ["LatentSync", "F5-TTS"], "name": "LatentSync + F5-TTS", "year": 2024}
       }
+    },
+    "av1mpp_diff2lip": {
+      "name": "AV-Deepfake1M++ · Diff2Lip", "year": 2025, "source": "https://arxiv.org/abs/2507.20579",
+      "description": "Zero-shot unseen HD EngageNet webcam recordings with localized 0.4–1.2 s Diff2Lip diffusion lip-sync edits and verified temporal intervals.",
+      "generators": {
+        "Diff2Lip": {"suite": "lip", "scope": "core", "year": 2023, "source": "https://arxiv.org/abs/2305.05076"}
+      }
+    },
+    "av1mpp_lrs3_clean": {
+      "name": "AV-Deepfake1M++ · LRS3 Clean", "year": 2025, "source": "https://arxiv.org/abs/2507.20579",
+      "description": "Zero-shot unseen LRS3 TED-talk recordings with brief word-level TalkLip visual mouth edits and verified temporal intervals (unperturbed clean baseline).",
+      "generators": {
+        "TalkLip": {"suite": "lip", "scope": "core", "year": 2023, "source": "https://arxiv.org/abs/2303.11284"}
+      }
+    },
+    "av1mpp_lrs3_perturbed": {
+      "name": "AV-Deepfake1M++ · LRS3 Perturbed", "year": 2025, "source": "https://arxiv.org/abs/2507.20579",
+      "description": "Zero-shot unseen LRS3 TED-talk recordings under real-world online video degradations (p1/p2/p3: blur, noise, compression, rolling shutter, lens/exposure shifts) with localized TalkLip edits and verified temporal intervals.",
+      "generators": {
+        "TalkLip-p1": {"suite": "lip", "scope": "core", "year": 2023, "name": "TalkLip (p1 perturbed)"},
+        "TalkLip-p2": {"suite": "lip", "scope": "core", "year": 2023, "name": "TalkLip (p2 perturbed)"},
+        "TalkLip-p3": {"suite": "lip", "scope": "core", "year": 2023, "name": "TalkLip (p3 perturbed)"}
+      }
     }
   }
 }

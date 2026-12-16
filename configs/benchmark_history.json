@@ -25,19 +25,39 @@
     "v5.1-best-calnorm": "v5_1/flagship/calibrated_best_calnorm.pt",
     "v5.1-last": "v5_1/flagship/calibrated_last_unified.pt",
     "v5.1-last-calnorm": "v5_1/flagship/calibrated_last_calnorm.pt",
-    "v5.2": "v5_2/flagship/calibrated.pt"
+    "v5.2": "v5_2/flagship/calibrated.pt",
+    "v6": "v6/flagship/calibrated.pt"
   },
   "aliases": {"v5.1-best-calnorm": "v5.1", "v5.1-last-calnorm": "v5.1-last"},
   "groups": [
-    ["v5.1"], ["v5.2"],
-    ["v4-dino", "xl-siglip"], ["v4-av", "xl-av"], ["v4-clip"],
-    ["v3-dino"], ["v3-clip"], ["v3-av"],
-    ["v5.1-last"], ["v5.0"], ["v5.0-free"],
-    ["v2-dino", "v2-dino-strict"],
-    ["v2-clip", "v2-clip-strict", "v2-no-shdc", "v1-clip", "v1-no-shdc"],
-    ["lav-av", "lav-no-kp", "lav-visual", "lav-standin"]
+    ["v6"],
+    ["v4-dino"],
+    ["v3-dino"],
+    ["v2-dino"],
+    ["v5.1-last"],
+    ["v3-clip"],
+    ["v2-clip"],
+    ["v2-dino-strict"],
+    ["v2-clip-strict"],
+    ["v2-no-shdc"],
+    ["v4-clip"],
+    ["v5.2"],
+    ["v1-clip"],
+    ["v5.1"],
+    ["v1-no-shdc"],
+    ["v5.0-free"],
+    ["v5.0"],
+    ["v4-av"],
+    ["xl-siglip"],
+    ["lav-av"],
+    ["lav-visual"],
+    ["lav-no-kp"],
+    ["lav-standin"],
+    ["xl-av"],
+    ["v3-av"]
   ],
   "comparisons": [
+    ["v5.1-last", "v6"], ["v4-dino", "v6"], ["v3-dino", "v6"], ["v5.2", "v6"],
     ["v5.1", "v5.2"], ["v5.1-last", "v5.2"], ["v5.1", "v5.1-last"],
     ["v5.0", "v5.1"], ["v5.0-free", "v5.0"], ["v4-av", "v5.0"],
     ["v4-av", "v5.1"], ["v4-av", "v5.2"],
@@ -48,5 +68,61 @@
     ["v2-clip-strict", "v2-clip"], ["v2-dino-strict", "v2-dino"],
     ["lav-standin", "lav-av"], ["lav-no-kp", "lav-av"], ["lav-visual", "lav-av"],
     ["xl-siglip", "v4-dino"]
-  ]
+  ],
+  "training_profiles": {
+    "ffpp_visual": {
+      "label": "FF++ c23 (Deepfakes, Face2Face, FaceSwap, NeuralTextures)",
+      "panels": ["ffpp_c23"],
+      "generators": ["Deepfakes", "Face2Face", "FaceSwap", "NeuralTextures"]
+    },
+    "ffpp_diffsbv_visual": {
+      "label": "FF++ c23 (4 methods) + Diff-SBV (FF++/LAV-DF genuine reals)",
+      "panels": ["ffpp_c23"],
+      "generators": ["Deepfakes", "Face2Face", "FaceSwap", "NeuralTextures"]
+    },
+    "lavdf_av": {
+      "label": "LAV-DF (Wav2Lip + TTS)",
+      "panels": ["lavdf"],
+      "generators": []
+    },
+    "v5_multi": {
+      "label": "MOZAIC (InSwapper), MAVOS-DD (InSwapper, LivePortrait, FreeVC), LipSync-A (TalkLip), LAV-DF",
+      "panels": ["lavdf"],
+      "generators": ["InSwapper", "LivePortrait", "TalkLip", "TalkLip-p1", "TalkLip-p2", "TalkLip-p3"]
+    },
+    "v6_visual": {
+      "label": "Visual-only: FF++ c23 (<720), LAV-DF visual, MAVOS-DD (LivePortrait, InSwapper), LipSync-A (TalkLip), capped MOZAIC, 3-family Multi-SBV",
+      "panels": ["ffpp_c23", "lavdf"],
+      "generators": ["Deepfakes", "Face2Face", "FaceSwap", "NeuralTextures", "InSwapper", "LivePortrait", "TalkLip", "TalkLip-p1", "TalkLip-p2", "TalkLip-p3"]
+    }
+  },
+  "model_training": {
+    "v1-clip": "ffpp_visual",
+    "v1-no-shdc": "ffpp_visual",
+    "v2-clip-strict": "ffpp_visual",
+    "v2-clip": "ffpp_visual",
+    "v2-no-shdc": "ffpp_visual",
+    "v2-dino-strict": "ffpp_visual",
+    "v2-dino": "ffpp_visual",
+    "lav-standin": "lavdf_av",
+    "lav-visual": "lavdf_av",
+    "lav-no-kp": "lavdf_av",
+    "lav-av": "lavdf_av",
+    "v3-clip": "ffpp_diffsbv_visual",
+    "v3-dino": "ffpp_diffsbv_visual",
+    "v3-av": "lavdf_av",
+    "xl-siglip": "ffpp_diffsbv_visual",
+    "xl-av": "lavdf_av",
+    "v4-clip": "ffpp_diffsbv_visual",
+    "v4-dino": "ffpp_diffsbv_visual",
+    "v4-av": "lavdf_av",
+    "v5.0-free": "v5_multi",
+    "v5.0": "v5_multi",
+    "v5.1": "v5_multi",
+    "v5.1-best-calnorm": "v5_multi",
+    "v5.1-last": "v5_multi",
+    "v5.1-last-calnorm": "v5_multi",
+    "v5.2": "v5_multi",
+    "v6": "v6_visual"
+  }
 }

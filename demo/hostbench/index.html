@@ -7,12 +7,12 @@
 <style>
 :root{color-scheme:light;--ink:#152f34;--quiet:#496268;--paper:#f5f6ef;--line:#d4ded7;--accent:#166958;--deep:#102f2d;--soft:#e0f0e6;--card:#fffefa;font-family:system-ui,sans-serif}
 *{box-sizing:border-box} body{margin:0;background:var(--paper);color:var(--ink)} button,input,select{font:inherit;color:inherit} button,select{cursor:pointer} :focus-visible{outline:3px solid #bb6e18;outline-offset:3px} a{color:var(--accent)}
-.wrap{width:min(1420px,calc(100% - 64px));margin:auto} header{background:var(--deep);color:#f7fbf3;padding:35px 0 39px;border-bottom:5px solid #83cdae} header .wrap{display:flex;align-items:end;justify-content:space-between;gap:24px;flex-wrap:wrap}
-header p{color:#c1ded3;margin:.55rem 0 0} h1{font-size:clamp(2.4rem,5vw,4.2rem);letter-spacing:-.07em;margin:0;line-height:1} h2{font-size:1.55rem;letter-spacing:-.04em;margin:0}
-#coverage{margin:0;display:flex;gap:24px;flex-wrap:wrap} #coverage div{min-width:90px} #coverage dt{font-size:.76rem;color:#c1ded3} #coverage dd{margin:3px 0 0;font:600 1.28rem ui-monospace,monospace}
-main{padding:26px 0 60px} section{margin-top:25px}.status{border:1px solid var(--line);background:var(--card);border-left:4px solid var(--accent);padding:11px 15px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;color:var(--quiet);font-size:.88rem}.status strong{color:var(--ink)}
-.bar{display:flex;align-items:start;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:14px} .bar p{margin:.35rem 0 0}.muted{color:var(--quiet);font-size:.87rem}.controls,.chips{display:flex;gap:9px 10px;align-items:end;flex-wrap:wrap;margin:14px 0}.controls label{display:grid;gap:5px;min-width:110px}.controls label span,.field-label{font-size:.75rem;font-weight:650;color:var(--quiet)} .controls input,.controls select,.secondary{padding:.55rem .62rem;border:1px solid #b9c9c2;border-radius:6px;background:var(--card);min-height:39px;max-width:100%}.controls input{width:185px}.chips{align-items:center}.chips button{border:1px solid #b9c9c2;background:var(--card);padding:.42rem .7rem;border-radius:5px;font-size:.83rem}.chips button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:white}.secondary{font-size:.83rem}
-.table-frame{overflow:auto;border:1px solid var(--line);border-radius:9px;background:var(--card)} table{width:100%;border-collapse:collapse;text-align:left;font-variant-numeric:tabular-nums} th,td{padding:.66rem .78rem;border-bottom:1px solid var(--line);white-space:nowrap} thead th{background:#eaf1ec;font-size:.78rem;font-weight:650;color:#29494c} tbody tr:last-child td,tbody tr:last-child th{border-bottom:0} td.num,th.num{text-align:right} td.num{font-family:ui-monospace,monospace;font-size:.87rem} th button,.row-toggle,.select-case{background:none;border:0;padding:0;text-align:inherit;color:inherit} .row-toggle{font-weight:680}.row-toggle span{display:inline-block;width:15px;color:var(--accent)}th button:hover,.row-toggle:hover,.select-case:hover{text-decoration:underline}.select-case{color:var(--accent);font-weight:630}.primary{font-weight:700}.bad{color:#8c361b}.alias{margin-left:7px;font-size:.69rem;color:var(--quiet);font-weight:400}.detail td{white-space:normal;background:#eef4ee}.detail .table-frame{margin:.4rem 0 .6rem}.detail p{margin:.4rem 0}.empty{text-align:center;padding:1.5rem;color:var(--quiet)}.foot{margin:12px 0 0;max-width:100ch}.catalog-tools{display:flex;gap:12px;align-items:center}.catalog-tools select{max-width:100%}details summary{cursor:pointer;font-weight:680}details p{max-width:100ch} #column-choice{position:relative} #column-choice fieldset{position:absolute;right:0;width:max-content;max-width:80vw;z-index:1;padding:12px;background:var(--card);border:1px solid var(--line);box-shadow:0 6px 20px #152f3429} #column-choice label{display:block;margin:5px}
+.wrap{width:min(1420px,calc(100% - 64px));margin:auto} header{background:var(--deep);color:#f7fbf3;padding:10px 0;border-bottom:2px solid #83cdae} header .wrap{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+h1{font-size:1.25rem;letter-spacing:-.03em;margin:0;line-height:1.1} h2{font-size:1.35rem;letter-spacing:-.03em;margin:0}
+.header-meta{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:.8rem;color:#b2d4c7} .header-meta strong{color:#f7fbf3;font-weight:600} .header-meta .sep{opacity:.45}
+main{padding:16px 0 48px} section{margin-top:28px} section:first-child{margin-top:0}
+.bar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:10px} .bar p{margin:.2rem 0 0}.muted{color:var(--quiet);font-size:.84rem}.controls,.chips{display:flex;gap:8px 10px;align-items:end;flex-wrap:wrap;margin:10px 0}.controls label{display:grid;gap:4px;min-width:110px}.controls label span,.field-label{font-size:.74rem;font-weight:650;color:var(--quiet)} .controls input,.controls select,.secondary{padding:.48rem .6rem;border:1px solid #b9c9c2;border-radius:6px;background:var(--card);min-height:36px;max-width:100%}.controls input{width:185px}.chips{align-items:center}.chips button{border:1px solid #b9c9c2;background:var(--card);padding:.36rem .65rem;border-radius:5px;font-size:.82rem}.chips button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:white}.secondary{font-size:.82rem}
+.table-frame{overflow:auto;border:1px solid var(--line);border-radius:9px;background:var(--card)} table{width:100%;border-collapse:collapse;text-align:left;font-variant-numeric:tabular-nums} th,td{padding:.66rem .78rem;border-bottom:1px solid var(--line);white-space:nowrap} thead th{background:#eaf1ec;font-size:.78rem;font-weight:650;color:#29494c} tbody tr:last-child td,tbody tr:last-child th{border-bottom:0} td.num,th.num{text-align:right} td.num{font-family:ui-monospace,monospace;font-size:.87rem} th button,.row-toggle,.select-case{background:none;border:0;padding:0;text-align:inherit;color:inherit} .row-toggle{font-weight:680}.row-toggle span{display:inline-block;width:15px;color:var(--accent)}th button:hover,.row-toggle:hover,.select-case:hover{text-decoration:underline}.select-case{color:var(--accent);font-weight:630}.primary{font-weight:700}.bad{color:#8c361b}.alias{margin-left:7px;font-size:.69rem;color:var(--quiet);font-weight:400}.model-row.is-open th,.model-row.is-open td{border-bottom-color:transparent;background:#f4f8f5}.detail td{white-space:normal;background:#fcfdfb;padding:0;border-bottom:1px solid var(--line)}.detail-panel{padding:14px 20px 20px}.detail-meta{display:flex;align-items:center;justify-content:space-between;gap:10px 20px;flex-wrap:wrap;padding-bottom:11px;margin-bottom:15px;border-bottom:1px solid #e3eae5;font-size:.75rem;color:var(--quiet)}.detail-facts{display:flex;align-items:center;gap:6px 18px;flex-wrap:wrap;font-family:ui-monospace,monospace}.detail-facts .k{text-transform:uppercase;letter-spacing:.04em;color:#72888d;margin-right:5px}.detail-facts .v{color:var(--ink);font-weight:500}.detail-metric{display:inline-flex;gap:3px;align-items:center}.detail-metric button{border:1px solid transparent;background:none;padding:2px 8px;border-radius:4px;font-size:.74rem;color:var(--quiet)}.detail-metric button:hover{color:var(--ink);background:#edf3ef}.detail-metric button[aria-pressed=true]{background:var(--soft);color:var(--accent);font-weight:650}.detail-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(225px,1fr));gap:20px 24px;align-items:start}.detail-kicker{font-size:.69rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--accent);margin:0 0 5px}.detail-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding-bottom:6px;margin-bottom:7px;border-bottom:1px solid #e3eae5;font-size:.82rem}.detail-head span:first-child{color:var(--quiet);font-weight:500}.detail-head .score{font:700 .84rem ui-monospace,monospace;color:var(--ink)}.detail-list{list-style:none;margin:0 0 0 2px;padding:2px 0 2px 11px;border-left:1.5px solid #dce5df;display:grid;gap:5px}.detail-item{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:.78rem;line-height:1.35}.detail-name{color:#50686e;min-width:0;overflow-wrap:anywhere}.detail-n{color:#869c9f;font-size:.71rem;margin-left:4px;font-family:ui-monospace,monospace}.detail-val{font:650 .8rem ui-monospace,monospace;color:var(--ink);flex-shrink:0}.detail-excl{margin:14px 0 0;padding-top:10px;border-top:1px solid #e8efea;font-size:.76rem;color:var(--quiet)}.empty{text-align:center;padding:1.5rem;color:var(--quiet)}.foot{margin:12px 0 0;max-width:100ch}.catalog-tools{display:flex;gap:12px;align-items:center}.catalog-tools select{max-width:100%}details summary{cursor:pointer;font-weight:680}details p{max-width:100ch} #column-choice{position:relative} #column-choice fieldset{position:absolute;right:0;width:max-content;max-width:80vw;z-index:1;padding:12px;background:var(--card);border:1px solid var(--line);box-shadow:0 6px 20px #152f3429} #column-choice label{display:block;margin:5px}
 .leader-actions{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
 .leader-actions a{font-size:.85rem;font-weight:650}.guide-grid,.bench-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:12px}
 .guide-grid{margin:12px 0}.guide-grid div,.benchmark-card{background:var(--card);border:1px solid var(--line);border-radius:9px;padding:15px 16px}
@@ -28,31 +28,100 @@ main{padding:26px 0 60px} section{margin-top:25px}.status{border:1px solid var(-
 .grade-C{background:#f4ebd0;color:#7a5612}
 .grade-D{background:#f5dfd0;color:#8d4513}
 .grade-F{background:#f4d8d4;color:#8c241b}
-@media(max-width:600px){.wrap{width:calc(100% - 28px)}header{padding:25px 0}#coverage{gap:12px}.controls label{flex:1 1 125px}.controls input{width:100%}th,td{padding:.55rem .65rem}}
+.zs-tag,.trained-pill{display:inline-block;margin-left:7px;padding:1px 6px;border-radius:99px;font-size:.69rem;font-weight:600;vertical-align:middle}
+.zs-tag{background:#e7eff2;color:#2b5563}
+.trained-pill{background:#f3e5dd;color:#8c361b}
+.controls-actions{display:flex;gap:8px;align-items:center;margin-left:auto}
+.filter-toggle{display:inline-flex;align-items:center;gap:6px}
+.filter-toggle .caret{display:inline-block;width:10px;color:var(--accent)}
+.filter-toggle.has-active{border-color:var(--accent);color:var(--accent)}
+.filter-count{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 5px;border-radius:99px;background:var(--accent);color:#fff;font-size:.72rem;font-weight:700;line-height:1}
+.filter-count[hidden]{display:none}
+.more-filters{margin:-4px 0 14px;padding:12px 14px;border:1px solid var(--line);border-radius:8px;background:#eef4ee}
+.more-filters[hidden]{display:none}
+.controls .switch{display:inline-flex;align-items:center;gap:8px;min-height:36px;padding:0 11px 0 9px;border:1px solid #b9c9c2;border-radius:6px;background:var(--card);cursor:pointer;min-width:auto;user-select:none}
+.controls .switch:has(input:checked){border-color:var(--accent);background:var(--soft)}
+.controls .switch span:last-child{font-size:.82rem;font-weight:600;color:var(--ink)}
+.controls .switch input{position:absolute;opacity:0;width:1px;height:1px;min-height:0;padding:0;border:0;margin:0;pointer-events:none}
+.controls .switch .track{position:relative;width:30px;height:17px;border-radius:99px;background:#b9c9c2;transition:background .15s;flex-shrink:0}
+.controls .switch .track::after{content:"";position:absolute;top:2px;left:2px;width:13px;height:13px;border-radius:50%;background:#fff;box-shadow:0 1px 2px #152f3440;transition:transform .15s}
+.controls .switch input:checked+.track{background:var(--accent)}
+.controls .switch input:checked+.track::after{transform:translateX(13px)}
+.controls .switch:has(input:focus-visible){outline:3px solid #bb6e18;outline-offset:3px}
+.controls .field{display:grid;gap:4px;min-width:145px}
+.multi{position:relative}
+.multi-btn{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:.48rem .62rem;border:1px solid #b9c9c2;border-radius:6px;background:var(--card);min-height:36px;font-size:.85rem;font-weight:400;user-select:none}
+.multi-btn::-webkit-details-marker{display:none}
+.multi-btn::after{content:"▾";font-size:.75rem;color:var(--quiet);flex-shrink:0}
+.multi[open] .multi-btn{border-color:var(--accent)}
+.multi-btn.has-active{border-color:var(--accent);background:var(--soft);font-weight:600}
+.multi-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:210px}
+.multi-menu{position:absolute;left:0;top:calc(100% + 4px);z-index:12;min-width:100%;width:max-content;max-width:min(310px,86vw);max-height:270px;overflow-y:auto;padding:5px;background:var(--card);border:1px solid var(--line);border-radius:7px;box-shadow:0 8px 24px #152f3426;display:grid;gap:1px}
+.multi-clear{text-align:left;border:0;border-bottom:1px solid #e6ede8;background:none;padding:5px 8px 6px;margin-bottom:2px;font-size:.78rem;font-weight:600;color:var(--accent);border-radius:4px 4px 0 0}
+.multi-clear:hover{background:#eef4ee}
+.multi-clear[aria-pressed=true]{color:var(--quiet);font-weight:500}
+.controls .multi-opt{display:flex;align-items:center;gap:8px;min-width:0;padding:5px 8px;border-radius:4px;cursor:pointer}
+.controls .multi-opt:hover{background:#eef4ee}
+.controls .multi-opt span{font-size:.82rem;font-weight:450;color:var(--ink)}
+.controls .multi-opt input{width:15px;height:15px;min-height:0;padding:0;margin:0;accent-color:var(--accent);flex-shrink:0}
+.profile-card{margin-top:18px;padding:20px 24px;background:var(--card);border:1px solid var(--line);border-radius:9px}
+.profile-card h3{margin:0;font-size:1.02rem;letter-spacing:-.02em}
+.profile-card .profile-sub{margin:.3rem 0 0}
+.profile-body{display:flex;align-items:center;gap:20px 44px;flex-wrap:wrap;margin-top:10px}
+.profile-chart{flex:0 0 auto;display:flex;align-items:center;justify-content:center}
+.profile-chart svg{display:block;max-width:100%;height:auto;overflow:visible}
+.profile-controls{flex:1 1 320px;min-width:0}
+.profile-pills{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.model-pill{display:inline-flex;align-items:center;gap:7px;padding:5px 10px 5px 11px;border:1.5px solid #4a6065;border-radius:999px;background:var(--card);font-size:.81rem;font-weight:650;color:var(--ink)}
+.model-pill .dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.model-pill button{border:0;background:none;padding:0 2px;margin-left:1px;color:#73898e;font-size:.95rem;line-height:1}
+.model-pill button:hover{color:var(--ink)}
+.pill-add{padding:5px 11px;border:1.5px dashed #9ab0a8;border-radius:999px;background:var(--card);font-size:.81rem;font-weight:600;color:var(--accent);min-height:32px}
+.pill-add:hover{border-color:var(--accent);background:var(--soft)}
+.profile-hint{font-size:.8rem;color:#73898e;margin-left:2px}
+.profile-caption{margin:10px 0 0;font-size:.78rem;color:#7b9094}
+@media(max-width:600px){.wrap{width:calc(100% - 28px)}header{padding:10px 0}.controls label,.controls .field{flex:1 1 125px}.controls .switch{flex:0 0 auto}.controls input{width:100%}.controls .switch input{width:1px}.controls .multi-opt{flex:0 0 auto}.controls .multi-opt input{width:15px}.controls-actions{margin-left:0;width:100%}.profile-card{padding:16px}th,td{padding:.55rem .65rem}}
 </style>
 </head>
 <body>
-<header><div class="wrap"><div><h1>HoSTBench</h1><p>Visual manipulation detection in real recorded videos (with archived AV reference)</p></div><dl id="coverage"></dl></div></header>
+<header><div class="wrap"><h1>HoSTBench</h1><div class="header-meta" role="status"><strong id="state">Loading…</strong><span class="sep" aria-hidden="true">·</span><span id="coverage"></span><span class="sep" aria-hidden="true">·</span><span id="stamp"></span></div></div></header>
 <main class="wrap">
-<div class="status" role="status"><strong id="state">Loading benchmark results</strong><span id="stamp"></span></div>
 <section aria-labelledby="board-title">
 <div class="bar"><div><h2 id="board-title" tabindex="-1">Model leaderboard</h2><p class="muted" id="scope"></p></div>
-<div class="leader-actions"><a href="#reading-scores">How to read the scores</a><a href="#benchmark-guide">What each benchmark tests</a><details id="column-choice"><summary class="secondary">Choose suite columns</summary><fieldset id="columns"><legend>Suite columns</legend></fieldset></details></div></div>
+<div class="leader-actions"><a href="#reading-scores">Scores</a><a href="#benchmark-guide">Benchmarks</a><details id="column-choice"><summary class="secondary">Columns</summary><fieldset id="columns"><legend>Suite columns</legend></fieldset></details></div></div>
 <div class="chips" id="suites" aria-label="Manipulation suites"></div>
 <div class="controls">
+<label class="switch" title="Exclude each model’s own training datasets and generators from its scores"><input type="checkbox" id="zeroShot" checked><span class="track" aria-hidden="true"></span><span>Zero-shot only</span></label>
+<div class="field"><span class="field-label">Benchmark</span><details class="multi" id="panel"><summary class="multi-btn"><span class="multi-text">All benchmarks</span></summary><div class="multi-menu"></div></details></div>
+<div class="field"><span class="field-label">Generator or condition</span><details class="multi" id="generator"><summary class="multi-btn"><span class="multi-text">All generators</span></summary><div class="multi-menu"></div></details></div>
+<div class="field"><span class="field-label">Difficulty</span><details class="multi" id="difficulty"><summary class="multi-btn"><span class="multi-text">All difficulty levels</span></summary><div class="multi-menu"></div></details></div>
+<div class="controls-actions">
+<button class="secondary filter-toggle" id="more-filters-toggle" type="button" aria-expanded="false" aria-controls="more-filters"><span class="caret" aria-hidden="true">▸</span>More filters<span class="filter-count" id="more-count" hidden></span></button>
+<button class="secondary" id="reset" type="button">Reset filters</button>
+</div>
+</div>
+<div class="controls more-filters" id="more-filters" hidden>
 <label><span>Find model</span><input type="search" id="query" placeholder="e.g. v5.2"></label>
 <label><span>Scope</span><select id="scopeFilter"><option value="core">In-scope: edited real video</option><option value="">All cases</option></select></label>
 <label><span>Input</span><select id="mode"><option value="visual">Muted video (active scope)</option><option value="av">Audio + video (archived)</option></select></label>
 <label><span>Decision policy</span><select id="policy"><option value="common">Common calibration</option><option value="native">Native calibration</option></select></label>
-<label><span>Benchmark</span><select id="panel"></select></label>
-<label><span>Generator or condition</span><select id="generator"></select></label>
 <label><span>Benchmark year</span><select id="benchmarkYear"></select></label>
 <label><span>Generator year</span><select id="generatorYear"></select></label>
-<label><span>Difficulty</span><select id="difficulty"><option value="">All difficulty levels</option><option value="hard">Hard</option><option value="medium">Moderate</option><option value="easy">Easier</option><option value="unrated">Unrated</option></select></label>
-<button class="secondary" id="reset" type="button">Reset filters</button>
 </div>
 <div class="table-frame"><table aria-label="Model leaderboard"><thead id="head"></thead><tbody id="models"></tbody></table></div>
-<p class="foot muted">Default view filters to in-scope edited real videos and sorts by AUROC. <strong>Grade</strong> (A–F, 0–100) blends AUROC and balanced accuracy (recall + genuine accuracy) so false alarms are reflected smoothly without one outlier panel dominating. Click any column header to sort; expand any model for per-benchmark false-alarm counts.</p>
+<p class="foot muted" id="zs-note" hidden></p>
+<p class="foot muted">Default view filters to in-scope edited real videos, excludes each model’s own training datasets and generators (<strong>Zero-shot only</strong>), and sorts by AUROC. <strong>Grade</strong> (A–F, 0–100) blends AUROC and balanced accuracy (recall + genuine accuracy) so false alarms are reflected smoothly without one outlier panel dominating. Toggle off <strong>Zero-shot only</strong> to include trained benchmarks. Click any column header to sort; expand any model for per-suite breakdowns and false-alarm counts.</p>
+<div class="profile-card" id="category-profile" aria-labelledby="profile-title">
+<h3 id="profile-title">Category profile</h3>
+<p class="muted profile-sub" id="profile-sub"></p>
+<div class="profile-body">
+<div class="profile-chart" id="profile-chart"></div>
+<div class="profile-controls">
+<div class="profile-pills" id="profile-pills"></div>
+<p class="profile-caption">Compare any 2–3 models · suite averages · ranked by overall AUROC</p>
+</div>
+</div>
+</div>
 </section>
 <section aria-labelledby="catalog-title">
 <div class="bar"><div><h2 id="catalog-title">Benchmark catalog</h2><p id="catalog-count" class="muted"></p></div>
@@ -70,20 +139,22 @@ main{padding:26px 0 60px} section{margin-top:25px}.status{border:1px solid var(-
     <dd>Combines ranking quality (<code>AUROC</code>) and operating accuracy (<code>Balanced Accuracy</code> = average of edit recall and genuine accuracy <code>1 − Mean FAR</code>). <code>A ≥ 90</code>, <code>B ≥ 80</code>, <code>C ≥ 70</code>, <code>D ≥ 60</code>, <code>F &lt; 60</code>. Hover over any grade to see balanced accuracy and mean FAR.</dd></div>
   <div><dt>AUROC &amp; Recall · Separation and catch rate</dt>
     <dd><strong>AUROC</strong> measures ranking across all thresholds (50% = chance, 100% = perfect). <strong>Recall</strong> shows how many edits are caught at one frozen cutoff calibrated on independent genuine videos.</dd></div>
-  <div><dt>Visual tAP · Secondary temporal localization</dt>
-    <dd>Mean temporal average precision across IoU 0.50, 0.75, and 0.95 on datasets with verified edit intervals (<code>LAV-DF</code> visual, <code>Stress-25</code> LatentSync). Spatial pixel masks are evaluated separately where mask ground truth exists.</dd></div>
+  <div><dt>False alarms (Mean FAR) · Genuine-video safety</dt>
+    <dd>Average false-alarm rate across selected benchmarks at the frozen operating cutoff (lower is better; <code>0%</code> = no genuine clips flagged). Hover any cell for exact false-alarm counts out of genuine recordings.</dd></div>
 </dl>
 <p class="guide-example"><strong>Why Scope defaults to edited real video.</strong> HoSTBench v1 also retains image-to-video / single-image portrait benchmarks (<code>TalkingHeadBench</code> and 6 <code>DF40</code> generators) plus archived audio-visual splits for historical comparison. Filtering to <strong>In-scope: edited real video</strong> keeps headline scores focused strictly on real camera-captured footage with untouched host context.</p>
 <details class="foot"><summary>Other terms on the leaderboard</summary>
   <dl>
     <dt><strong>Common and native calibration</strong></dt>
     <dd>Common calibration sets each model’s cutoff with the same genuine recordings and the same fitting rule. Native calibration uses the cutoff policy saved with the model.</dd>
+    <dt><strong>Visual tAP (in expanded model details)</strong></dt>
+    <dd>Mean temporal average precision across IoU 0.50, 0.75, and 0.95 on datasets with verified edit intervals (<code>LAV-DF</code> visual, <code>Stress-25</code> LatentSync).</dd>
     <dt><strong>Overall score</strong></dt>
     <dd>HoSTBench gives each selected generator equal weight within its benchmark, then gives each selected benchmark equal weight.</dd>
     <dt><strong>95% intervals in the iteration audit</strong></dt>
     <dd>Paired bootstrap intervals resample source groups (and calibration controls for recall) strictly on in-scope edited real videos.</dd>
     <dt><strong>Archived audio + video mode</strong></dt>
-    <dd>Earlier audio-visual checkpoints remain inspectable under Input → Audio + video (archived), including exact track attribution and AV mAP.</dd>
+    <dd>Earlier audio-visual checkpoints remain inspectable under More filters → Input → Audio + video (archived), including exact track attribution and AV mAP.</dd>
   </dl>
 </details>
 <h2 class="guide-heading" id="benchmark-guide">What each benchmark tests</h2>
@@ -96,11 +167,30 @@ main{padding:26px 0 60px} section{margin-top:25px}.status{border:1px solid var(-
 <script>
 "use strict";
 const el = id => document.getElementById(id);
-const controls = ["query", "scopeFilter", "mode", "policy", "panel", "generator", "benchmarkYear", "generatorYear", "difficulty", "catalogSort"];
+const controls = ["query", "scopeFilter", "zeroShot", "mode", "policy", "benchmarkYear", "generatorYear", "catalogSort"];
+const DIFFICULTY_OPTIONS = [["hard","Hard"],["medium","Moderate"],["easy","Easier"],["unrated","Unrated"]];
+const multi = {
+  panel: {selected: new Set(), items: [], allLabel: "All benchmarks", noun: "benchmarks"},
+  generator: {selected: new Set(), items: [], allLabel: "All generators", noun: "generators"},
+  difficulty: {selected: new Set(), items: DIFFICULTY_OPTIONS, allLabel: "All difficulty levels", noun: "levels"}
+};
 const val = id => el(id).value;
 const esc = value => String(value ?? "").replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[ch]);
-const heat = value => Number.isFinite(value)
-  ? ' style="background-color:rgb(44 139 110 / ' + (.20 * value).toFixed(3) + ')"' : "";
+function columnScale(values, fallbackFloor = 0.5) {
+  const nums = values.filter(Number.isFinite).sort((a, b) => a - b);
+  if (nums.length < 2) return {lo: fallbackFloor, hi: 1};
+  const hi = nums[nums.length - 1];
+  const lo = nums.length >= 6 ? nums[Math.floor(0.10 * (nums.length - 1))] : nums[0];
+  return hi - lo > 1e-6 ? {lo, hi} : {lo: fallbackFloor, hi: 1};
+}
+function heat(value, scale) {
+  if (!Number.isFinite(value)) return "";
+  const norm = Math.max(0, Math.min(1, (value - scale.lo) / (scale.hi - scale.lo)));
+  const alpha = 0.48 * Math.pow(norm, 1.35);
+  if (alpha < 0.01) return "";
+  const extra = norm >= 0.85 ? ";color:#0b2b24" : "";
+  return ` style="background-color:rgb(18 152 114 / ${alpha.toFixed(3)})${extra}"`;
+}
 const percent = value => Number.isFinite(value) ? (100 * value).toFixed(1) + "%" : "—";
 const points = value => (value > 0 ? "+" : "") + (100 * value).toFixed(2);
 const number = value => value.toLocaleString();
@@ -108,6 +198,10 @@ const groupName = row => row.name || row.generator;
 const mean = values => values.reduce((sum, value) => sum + value, 0) / values.length;
 const byLabel = (a, b) => a.localeCompare(b, undefined, {numeric:true});
 const openModels = new Set();
+const PROFILE_COLORS = ["#2563eb", "#c86d44", "#109868"];
+const SHORT_SUITES = {swap:"Swap", reenact:"Reen", portrait:"Head", lip:"Lip", local:"Local", speech:"Spch", joint:"Joint", dataset:"Data"};
+let profileModels = null;
+let detailMetric = "auroc";
 let data;
 let suite = "";
 let chosenColumns = new Set();
@@ -125,6 +219,43 @@ function yearChoice(id, dates) {
   const years = [...new Set(dates.filter(Number.isFinite))].sort((a,b) => b-a);
   options(id, [...years.map(year => [String(year), String(year)]), ["unknown","Undated"]], "All years");
 }
+function syncMultiSummary(id) {
+  const state = multi[id];
+  const root = el(id);
+  const btn = root.querySelector(".multi-btn");
+  const textEl = root.querySelector(".multi-text");
+  const clearBtn = root.querySelector(".multi-clear");
+  if (clearBtn) {
+    clearBtn.setAttribute("aria-pressed", String(state.selected.size === 0));
+    clearBtn.textContent = state.selected.size ? `Clear (${state.allLabel.toLowerCase()})` : `✓ ${state.allLabel}`;
+  }
+  if (!state.selected.size) {
+    textEl.textContent = state.allLabel;
+    btn.title = "";
+    btn.classList.remove("has-active");
+    return;
+  }
+  const labels = state.items.filter(([k]) => state.selected.has(k)).map(([, lbl]) => lbl);
+  const joined = labels.join(", ");
+  textEl.textContent = labels.length === 1 ? labels[0] : (joined.length <= 22 ? joined : `${labels.length} ${state.noun}`);
+  btn.title = joined;
+  btn.classList.add("has-active");
+}
+function buildMulti(id, items) {
+  const state = multi[id];
+  state.items = items;
+  const valid = new Set(items.map(([k]) => k));
+  for (const k of [...state.selected]) if (!valid.has(k)) state.selected.delete(k);
+  el(id).querySelector(".multi-menu").innerHTML =
+    `<button type="button" class="multi-clear" data-multi-clear="${id}"></button>` +
+    items.map(([k, lbl]) => `<label class="multi-opt"><input type="checkbox" value="${esc(k)}" ${state.selected.has(k) ? "checked" : ""}><span>${esc(lbl)}</span></label>`).join("");
+  syncMultiSummary(id);
+}
+function setMulti(id, keys) {
+  multi[id].selected = new Set(keys);
+  for (const box of el(id).querySelectorAll('input[type="checkbox"]')) box.checked = multi[id].selected.has(box.value);
+  syncMultiSummary(id);
+}
 function modeOptions(defaultToCore = false) {
   const modeRows = data.cells.filter(row => row.mode === val("mode"));
   const scopes = data.scopes || {};
@@ -136,13 +267,14 @@ function modeOptions(defaultToCore = false) {
   else el("scopeFilter").value = "";
   const rows = modeRows.filter(row => !val("scopeFilter") || row.scope === val("scopeFilter"));
   const panels = [...new Set(rows.map(row => row.panel))];
-  options("panel", panels.map(key => [key,data.panels[key].name]).sort((a,b) => byLabel(a[1],b[1])), "All benchmarks");
+  buildMulti("panel", panels.map(key => [key,data.panels[key].name]).sort((a,b) => byLabel(a[1],b[1])));
   const names = new Map();
   for (const row of rows) {
     names.set(row.generator, groupName(row));
     for (const component of row.components || []) names.set(component, component);
   }
-  options("generator", [...names].sort((a,b) => byLabel(a[1],b[1])), "All generators");
+  buildMulti("generator", [...names].sort((a,b) => byLabel(a[1],b[1])));
+  buildMulti("difficulty", DIFFICULTY_OPTIONS);
   yearChoice("benchmarkYear", panels.map(key => data.panels[key].year));
   yearChoice("generatorYear", rows.map(row => row.year));
   if (!rows.some(row => row.suite === suite)) suite = "";
@@ -187,43 +319,107 @@ function aggregate(model, rows) {
   const recall = mean(panels.map(values => mean(values.map(m => m.recall))));
   const auc = mean(panels.map(values => mean(values.map(m => m.auroc))));
   const meanFar = mean(panels.map(values => values[0].far));
+  const falseAlarms = panels.reduce((sum, values) => sum + values[0].false_alarms, 0);
+  const negatives = panels.reduce((sum, values) => sum + values[0].negative, 0);
   const gradeObj = gradeFrom(auc, recall, meanFar);
   const taps = [...byPanel.keys()].map(id => panelTemporalAp(model, id)).filter(Number.isFinite);
-  return {recall, auc, meanFar, grade:gradeObj?.score ?? null, gradeObj,
-          tap:taps.length ? mean(taps) : null};
+  return {recall, auc, meanFar, falseAlarms, negatives, panelCount:panels.length,
+          grade:gradeObj?.score ?? null, gradeObj, tap:taps.length ? mean(taps) : null};
 }
 function selectedCells() {
+  const ps = multi.panel.selected, gs = multi.generator.selected, ds = multi.difficulty.selected;
   return data.cells.filter(row => row.mode === val("mode")
     && (!val("scopeFilter") || row.scope === val("scopeFilter"))
     && (!suite || row.suite === suite)
-    && (!val("panel") || row.panel === val("panel"))
-    && (!val("generator") || row.generator === val("generator") || (row.components || []).includes(val("generator")))
-    && (!val("difficulty") || row.difficulty === val("difficulty"))
+    && (!ps.size || ps.has(row.panel))
+    && (!gs.size || gs.has(row.generator) || (row.components || []).some(c => gs.has(c)))
+    && (!ds.size || ds.has(row.difficulty))
     && matchYear(data.panels[row.panel].year, val("benchmarkYear")) && matchYear(row.year, val("generatorYear")));
 }
 function attribute(model, row) {
   const count = model?.panels?.[row.panel]?.confusion?.[row.track]?.[row.track];
   return Number.isFinite(count) ? count / row.positive : null;
 }
-function modelDetails(model, rows) {
-  if (!model) return '<p class="muted">Scores are unavailable for this input and decision policy.</p>';
+function isZeroShot(modelName, row) {
+  const t = data.training?.[modelName];
+  if (!t) return true;
+  if ((t.panels || []).includes(row.panel)) return false;
+  const gens = t.generators || [];
+  if (gens.includes(row.generator)) return false;
+  if ((row.components || []).some(c => gens.includes(c))) return false;
+  return true;
+}
+function summarizeExcluded(excludedRows) {
+  const byPanel = new Map();
+  for (const r of excludedRows) {
+    const pname = data.panels[r.panel]?.name || r.panel;
+    if (!byPanel.has(pname)) byPanel.set(pname, []);
+    byPanel.get(pname).push(groupName(r));
+  }
+  return [...byPanel.entries()].map(([p, gs]) => `${p} (${gs.join(", ")})`).join("; ");
+}
+function modelDetails(name, model, rows, zsOnly) {
+  if (!model) return '<div class="detail-panel"><p class="muted">Scores are unavailable for this input and decision policy.</p></div>';
   const av = val("mode") === "av";
-  const lines = rows.map(row => {
-    const m = metric(model,row);
-    if (!m) return "";
-    const tap = panelTemporalAp(model, row.panel);
-    const correctTrack = av ? percent(attribute(model,row)) : "";
-    return `<tr><td>${esc(groupName(row))}</td><td>${esc(data.panels[row.panel].name)}</td>
-      <td class="num">${percent(m.auroc)}</td><td class="num">${percent(m.recall)}</td>
-      <td class="num">${m.false_alarms}/${m.negative}</td><td class="num">${percent(tap)}</td>${av ? '<td class="num">' + correctTrack + '</td>' : ""}</tr>`;
+  const shownRows = zsOnly ? rows.filter(row => isZeroShot(name, row)) : rows;
+  const excludedRows = zsOnly ? rows.filter(row => !isZeroShot(name, row)) : [];
+  if (!shownRows.length) return '<div class="detail-panel"><p class="muted">No benchmark cases in this selection.</p></div>';
+  const summary = aggregate(model, shownRows);
+  const trainLabel = data.training?.[name]?.label;
+  const facts = [];
+  if (summary?.gradeObj) {
+    facts.push(`<span><span class="k">Balanced acc:</span><span class="v">${percent(summary.gradeObj.balAcc)}</span></span>`);
+    facts.push(`<span><span class="k">False alarms:</span><span class="v">${summary.falseAlarms}/${summary.negatives}</span></span>`);
+  }
+  if (Number.isFinite(summary?.tap)) {
+    facts.push(`<span><span class="k">Visual tAP:</span><span class="v">${percent(summary.tap)}</span></span>`);
+  }
+  if (trainLabel) facts.push(`<span><span class="k">Trained on:</span><span class="v">${esc(trainLabel)}</span></span>`);
+  const metricBtns = [["auroc", "AUROC"], ["recall", "Recall"], ["far", "False alarms"]].map(([k, lbl]) =>
+    `<button type="button" data-detail-metric="${k}" data-owner="${esc(name)}" aria-pressed="${detailMetric === k}">${lbl}</button>`
+  ).join("");
+  const bySuite = new Map();
+  for (const key of Object.keys(data.suites)) bySuite.set(key, []);
+  for (const row of shownRows) {
+    if (!metric(model, row)) continue;
+    if (!bySuite.has(row.suite)) bySuite.set(row.suite, []);
+    bySuite.get(row.suite).push(row);
+  }
+  const groups = [...bySuite.entries()].filter(([, list]) => list.length).map(([suiteKey, list]) => {
+    const suiteLabel = data.suites[suiteKey] || suiteKey;
+    const gStats = aggregate(model, list);
+    const headVal = detailMetric === "recall" ? percent(gStats?.recall)
+      : detailMetric === "far" ? percent(gStats?.meanFar) : percent(gStats?.auc);
+    const nameCounts = new Map();
+    for (const r of list) {
+      const gn = groupName(r);
+      nameCounts.set(gn, (nameCounts.get(gn) || 0) + 1);
+    }
+    const items = list.map(row => {
+      const m = metric(model, row);
+      const panelName = data.panels[row.panel]?.name || row.panel;
+      const gn = groupName(row);
+      const label = nameCounts.get(gn) > 1 ? `${gn} · ${panelName}` : gn;
+      const tap = panelTemporalAp(model, row.panel);
+      const tipParts = [panelName, `AUROC ${percent(m.auroc)}`, `Recall ${percent(m.recall)}`, `FA ${m.false_alarms}/${m.negative}`];
+      if (Number.isFinite(tap)) tipParts.push(`Visual tAP ${percent(tap)}`);
+      if (av) tipParts.push(`Track ${percent(attribute(model, row))}`);
+      const seenBadge = !isZeroShot(name, row)
+        ? '<span class="trained-pill" title="Included in this model’s training data">trained</span>' : "";
+      const valText = detailMetric === "recall" ? percent(m.recall)
+        : detailMetric === "far" ? `${m.false_alarms}/${m.negative}` : percent(m.auroc);
+      return `<li class="detail-item" title="${esc(tipParts.join(" · "))}"><span class="detail-name">${esc(label)}<span class="detail-n">(${number(row.positive)})</span>${seenBadge}</span><span class="detail-val">${valText}</span></li>`;
+    }).join("");
+    return `<div class="detail-group"><div class="detail-kicker">${esc(suiteLabel)}</div><div class="detail-head"><span>${esc(suiteLabel)}</span><span class="score">${headVal}</span></div><ul class="detail-list">${items}</ul></div>`;
   }).join("");
-  return `<div class="table-frame"><table aria-label="Per-generator details"><thead><tr><th>Generator or condition</th><th>Benchmark</th>
-    <th class="num">AUROC</th><th class="num">Detection recall</th><th class="num">False alarms</th><th class="num">Visual tAP (50/75/95)</th>
-    ${av ? '<th class="num">Exact track attribution</th>' : ""}</tr></thead><tbody>${lines}</tbody></table></div>`;
+  const exclNote = excludedRows.length
+    ? `<p class="detail-excl"><strong>Discarded non-zero-shot (${excludedRows.length}):</strong> ${esc(summarizeExcluded(excludedRows))}</p>` : "";
+  return `<div class="detail-panel"><div class="detail-meta"><div class="detail-facts">${facts.join("")}</div><div class="detail-metric" role="group" aria-label="Breakdown metric">${metricBtns}</div></div><div class="detail-grid">${groups}</div>${exclNote}</div>`;
 }
 function modelTable(rows, categories) {
-  const titles = {name:"Model",grade:"Grade",auc:"AUROC",recall:"Recall",tap:"Visual tAP",status:"Run status"};
-  const keys = ["name","grade","auc","recall","tap",...categories,"status"];
+  const zsOnly = el("zeroShot").checked;
+  const titles = {name:"Model",grade:"Grade",auc:"AUROC",recall:"Recall",meanFar:"False alarms",status:"Run status"};
+  const keys = ["name","grade","auc","recall","meanFar",...categories,"status"];
   const header = key => {
     const active = sort.key === key;
     const direction = sort.direction < 0 ? "descending" : "ascending";
@@ -232,13 +428,21 @@ function modelTable(rows, categories) {
       <button type="button" data-sort="${key}">${esc(titles[key] || data.suites[key])}${arrow}</button></th>`;
   };
   el("head").innerHTML = "<tr>" + keys.map(header).join("") + "</tr>";
-  const board = data.roster.filter(name => name.toLowerCase().includes(val("query").trim().toLowerCase())).map(name => {
+  let hiddenTrained = 0;
+  const board = [];
+  for (const name of data.roster.filter(n => n.toLowerCase().includes(val("query").trim().toLowerCase()))) {
     const model = data.models[name]?.results?.[val("policy")]?.[val("mode")];
-    const stats = aggregate(model, rows);
-    const columns = Object.fromEntries(categories.map(key => [key, aggregate(model,rows.filter(row => row.suite === key))?.auc]));
+    const eligibleRows = zsOnly ? rows.filter(row => isZeroShot(name, row)) : rows;
+    const excludedRows = zsOnly ? rows.filter(row => !isZeroShot(name, row)) : [];
+    if (zsOnly && rows.length && !eligibleRows.length) {
+      hiddenTrained += 1;
+      continue;
+    }
+    const stats = aggregate(model, eligibleRows);
+    const columns = Object.fromEntries(categories.map(key => [key, aggregate(model, eligibleRows.filter(row => row.suite === key))?.auc]));
     const status = data.models[name] && !model ? "Input unavailable" : data.jobs[name] || "Queued";
-    return {name, model, stats, columns, status};
-  });
+    board.push({name, model, stats, columns, status, eligibleRows, excludedRows});
+  }
   board.sort((a,b) => {
     const {key,direction} = sort;
     if (key === "name" || key === "status") return direction * byLabel(a[key], b[key]) || byLabel(a.name,b.name);
@@ -246,16 +450,34 @@ function modelTable(rows, categories) {
     const right = b.stats?.[key] ?? b.columns[key];
     return Number(left == null) - Number(right == null) || direction * ((left ?? 0) - (right ?? 0)) || byLabel(a.name,b.name);
   });
+  const noteEl = el("zs-note");
+  if (zsOnly && hiddenTrained > 0) {
+    noteEl.hidden = false;
+    noteEl.textContent = `${hiddenTrained} ${hiddenTrained === 1 ? "model" : "models"} hidden from the table because all selected benchmark cases are in their training data.`;
+  } else {
+    noteEl.hidden = true;
+    noteEl.textContent = "";
+  }
+  const scales = {
+    auc: columnScale(board.map(r => r.stats?.auc), 0.5),
+    recall: columnScale(board.map(r => r.stats?.recall), 0),
+    far: columnScale(board.map(r => Number.isFinite(r.stats?.meanFar) ? 1 - r.stats.meanFar : null), 0.5),
+    ...Object.fromEntries(categories.map(key => [key, columnScale(board.map(r => r.columns[key]), 0.5)]))
+  };
   el("models").innerHTML = board.length ? board.map((r,i) => {
     const open = openModels.has(r.name);
     const alias = data.aliases[r.name] ? '<span class="alias">calibration variant</span>' : "";
-    return `<tr><th scope="row"><button class="row-toggle" type="button" data-model="${esc(r.name)}" aria-expanded="${open}" aria-controls="model-${i}"><span aria-hidden="true">${open ? "▾" : "▸"}</span>${esc(r.name)}</button>${alias}</th>
+    const zsTag = zsOnly && r.excludedRows.length
+      ? `<span class="zs-tag" title="Excluded non-zero-shot: ${esc(summarizeExcluded(r.excludedRows))}">−${r.excludedRows.length} seen</span>` : "";
+    const farScore = Number.isFinite(r.stats?.meanFar) ? 1 - r.stats.meanFar : null;
+    const farTip = r.stats ? ` title="${esc(`Mean FAR ${percent(r.stats.meanFar)} · ${r.stats.falseAlarms}/${r.stats.negatives} genuine clips flagged across ${r.stats.panelCount} ${r.stats.panelCount === 1 ? "benchmark" : "benchmarks"}`)}"` : "";
+    return `<tr class="model-row${open ? " is-open" : ""}"><th scope="row"><button class="row-toggle" type="button" data-model="${esc(r.name)}" aria-expanded="${open}" aria-controls="model-${i}"><span aria-hidden="true">${open ? "▾" : "▸"}</span>${esc(r.name)}</button>${alias}${zsTag}</th>
       <td class="num">${renderGrade(r.stats?.gradeObj)}</td>
-      <td class="num primary"${heat(r.stats?.auc)}>${percent(r.stats?.auc)}</td><td class="num"${heat(r.stats?.recall)}>${percent(r.stats?.recall)}</td>
-      <td class="num">${percent(r.stats?.tap)}</td>
-      ${categories.map(key => `<td class="num"${heat(r.columns[key])}>${percent(r.columns[key])}</td>`).join("")}<td class="muted">${esc(r.status)}</td></tr>
-      <tr id="model-${i}" class="detail"${open ? "" : " hidden"}><td colspan="${keys.length}">${open ? modelDetails(r.model, rows) : ""}</td></tr>`;
-  }).join("") : `<tr><td colspan="${keys.length}" class="empty">No models match your search.</td></tr>`;
+      <td class="num primary"${heat(r.stats?.auc, scales.auc)}>${percent(r.stats?.auc)}</td><td class="num"${heat(r.stats?.recall, scales.recall)}>${percent(r.stats?.recall)}</td>
+      <td class="num"${farTip}${heat(farScore, scales.far)}>${percent(r.stats?.meanFar)}</td>
+      ${categories.map(key => `<td class="num"${heat(r.columns[key], scales[key])}>${percent(r.columns[key])}</td>`).join("")}<td class="muted">${esc(r.status)}</td></tr>
+      <tr id="model-${i}" class="detail"${open ? "" : " hidden"}><td colspan="${keys.length}">${open ? modelDetails(r.name, r.model, rows, zsOnly) : ""}</td></tr>`;
+  }).join("") : `<tr><td colspan="${keys.length}" class="empty">${zsOnly && hiddenTrained ? "All matching models were trained on the selected cases (no zero-shot results)." : "No models match your search."}</td></tr>`;
 }
 function sourceLabel(label, url) {
   return url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(label)}</a>` : esc(label);
@@ -285,6 +507,77 @@ function catalogTable(rows) {
   }).join("") : '<tr><td class="empty" colspan="8">No benchmark cases match these filters.</td></tr>';
   el("catalog-count").textContent = `${rows.length} of ${data.cells.filter(row=>row.mode===val("mode")).length} cases in this input mode`;
 }
+function categoryProfile(poolRows, axes) {
+  el("profile-sub").textContent = `Add any 2–3 models to compare across the ${axes.length} suites. A suite with no score plots at 0.`;
+  const zsOnly = el("zeroShot").checked;
+  const ranked = [];
+  for (const name of data.roster) {
+    const model = data.models[name]?.results?.[val("policy")]?.[val("mode")];
+    if (!model) continue;
+    const eligible = zsOnly ? poolRows.filter(row => isZeroShot(name, row)) : poolRows;
+    const suiteScores = Object.fromEntries(axes.map(k => [k, aggregate(model, eligible.filter(r => r.suite === k))?.auc ?? null]));
+    const finite = Object.values(suiteScores).filter(Number.isFinite);
+    if (!finite.length) continue;
+    const overall = aggregate(model, eligible)?.auc ?? mean(finite);
+    ranked.push({name, overall, suiteScores});
+  }
+  ranked.sort((a, b) => (b.overall - a.overall) || byLabel(a.name, b.name));
+  const byName = new Map(ranked.map(r => [r.name, r]));
+  if (profileModels === null || (profileModels.length && !profileModels.some(n => byName.has(n)))) {
+    const distinct = ranked.filter(r => !data.aliases[r.name]);
+    profileModels = (distinct.length >= 2 ? distinct : ranked).slice(0, 3).map(r => r.name);
+  } else {
+    profileModels = profileModels.filter(n => byName.has(n)).slice(0, 3);
+  }
+  const pills = profileModels.map((name, idx) => {
+    const color = PROFILE_COLORS[idx % PROFILE_COLORS.length];
+    return `<span class="model-pill"><span class="dot" style="background:${color}" aria-hidden="true"></span><span>${esc(name)}</span><button type="button" data-remove-profile="${esc(name)}" aria-label="Remove ${esc(name)}">×</button></span>`;
+  }).join("");
+  const candidates = ranked.filter(r => !profileModels.includes(r.name));
+  const trailing = profileModels.length >= 3
+    ? '<span class="profile-hint">Max 3 — remove one to add another</span>'
+    : (candidates.length ? `<select class="pill-add" id="profile-add" aria-label="Add model to comparison"><option value="">+ Add model…</option>${candidates.map(r => `<option value="${esc(r.name)}">${esc(r.name)} (${percent(r.overall)})</option>`).join("")}</select>` : "");
+  el("profile-pills").innerHTML = pills + trailing;
+  if (axes.length < 3) {
+    el("profile-chart").innerHTML = '<p class="muted">Select a scope with at least 3 suites to plot a radar chart.</p>';
+    return;
+  }
+  const W = 290, H = 242, cx = 145, cy = 124, R = 82, n = axes.length;
+  const angle = i => -Math.PI / 2 + (2 * Math.PI * i) / n;
+  const pt = (i, f) => [cx + R * f * Math.cos(angle(i)), cy + R * f * Math.sin(angle(i))];
+  const fmtPts = pts => pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
+  const rings = [0.25, 0.5, 0.75, 1].map(f =>
+    `<polygon points="${fmtPts(axes.map((_, i) => pt(i, f)))}" fill="none" stroke="#e2e8e4" stroke-width="1"/>`
+  ).join("");
+  const spokes = axes.map((_, i) => {
+    const [x, y] = pt(i, 1);
+    return `<line x1="${cx}" y1="${cy}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="#e2e8e4" stroke-width="1"/>`;
+  }).join("");
+  const labels = axes.map((key, i) => {
+    const a = angle(i), cos = Math.cos(a), sin = Math.sin(a);
+    const [x, y] = pt(i, 1.2);
+    const anchor = Math.abs(cos) < 0.22 ? "middle" : cos > 0 ? "start" : "end";
+    const dy = sin < -0.7 ? "-0.1em" : sin > 0.7 ? "0.85em" : "0.35em";
+    const short = SHORT_SUITES[key] || (data.suites[key] || key).slice(0, 5);
+    return `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="${anchor}" dy="${dy}" font-family="ui-monospace,monospace" font-size="11" fill="#6b8185"><title>${esc(data.suites[key] || key)}</title>${esc(short)}</text>`;
+  }).join("");
+  const shapes = profileModels.map((name, idx) => {
+    const entry = byName.get(name);
+    if (!entry) return "";
+    const color = PROFILE_COLORS[idx % PROFILE_COLORS.length];
+    const coords = axes.map((key, i) => {
+      const raw = entry.suiteScores[key];
+      const f = Number.isFinite(raw) ? Math.max(0, Math.min(1, raw)) : 0;
+      return {key, raw, xy: pt(i, f)};
+    });
+    const poly = `<polygon points="${fmtPts(coords.map(c => c.xy))}" fill="${color}" fill-opacity="0.13" stroke="${color}" stroke-width="1.8" stroke-linejoin="round"/>`;
+    const dots = coords.map(c =>
+      `<circle cx="${c.xy[0].toFixed(1)}" cy="${c.xy[1].toFixed(1)}" r="2.7" fill="${color}"><title>${esc(name)} · ${esc(data.suites[c.key] || c.key)}: ${percent(c.raw)}</title></circle>`
+    ).join("");
+    return poly + dots;
+  }).join("");
+  el("profile-chart").innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Suite AUROC radar comparison">${rings}${spokes}${shapes}${labels}</svg>`;
+}
 function render() {
   const rows = selectedCells();
   const scopedPool = data.cells.filter(row => row.mode === val("mode") && (!val("scopeFilter") || row.scope === val("scopeFilter")));
@@ -295,10 +588,31 @@ function render() {
   el("columns").innerHTML = '<legend>Suite columns (AUROC)</legend>' + categories.map(key =>
     `<label><input type="checkbox" value="${key}" ${chosenColumns.has(key) ? "checked" : ""}> ${esc(data.suites[key])}</label>`).join("");
   const shown = categories.filter(key => chosenColumns.has(key) && rows.some(row => row.suite === key));
-  if (!["name","grade","auc","recall","tap","status",...shown].includes(sort.key)) sort = {key:"auc",direction:-1};
-  const scopeText = val("scopeFilter") ? ((data.scopes && data.scopes[val("scopeFilter")]) || val("scopeFilter")) : "All scopes";
-  el("scope").textContent = `${scopeText} · ${suite ? data.suites[suite] : "All manipulation suites"} · ${rows.length} cases · ${number(rows.reduce((n,r)=>n+r.positive,0))} edited entries`;
+  if (!["name","grade","auc","recall","meanFar","status",...shown].includes(sort.key)) sort = {key:"auc",direction:-1};
+  const summaryBits = [el("zeroShot").checked ? "Zero-shot" : "Incl. trained", `${rows.length} cases`, `${number(rows.reduce((n,r)=>n+r.positive,0))} clips`];
+  if (suite) summaryBits.unshift(data.suites[suite]);
+  if (val("mode") !== "visual") summaryBits.unshift("Audio + video");
+  if (val("scopeFilter") !== (val("mode") === "visual" ? "core" : "")) {
+    summaryBits.unshift(val("scopeFilter") ? ((data.scopes && data.scopes[val("scopeFilter")]) || val("scopeFilter")) : "All scopes");
+  }
+  if (val("policy") !== "common") summaryBits.push("Native calibration");
+  if (val("benchmarkYear")) summaryBits.push("Benchmark " + (val("benchmarkYear") === "unknown" ? "undated" : val("benchmarkYear")));
+  if (val("generatorYear")) summaryBits.push("Generator " + (val("generatorYear") === "unknown" ? "undated" : val("generatorYear")));
+  if (val("query").trim()) summaryBits.push(`Model “${val("query").trim()}”`);
+  el("scope").textContent = summaryBits.join(" · ");
+  const activeMore = [
+    val("query").trim() !== "",
+    val("mode") === "visual" ? val("scopeFilter") !== "core" : val("scopeFilter") !== "",
+    val("mode") !== "visual",
+    val("policy") !== "common",
+    val("benchmarkYear") !== "",
+    val("generatorYear") !== ""
+  ].filter(Boolean).length;
+  el("more-count").hidden = activeMore === 0;
+  el("more-count").textContent = String(activeMore);
+  el("more-filters-toggle").classList.toggle("has-active", activeMore > 0);
   modelTable(rows, shown);
+  categoryProfile(scopedPool, categories);
   catalogTable(rows);
   el("refs").textContent = "Visual difficulty references: " + data.references.visual.join(", ") +
     (val("mode") === "av" ? ". Archived AV references: " + data.references.av.join(", ") + "." : ".");
@@ -337,11 +651,7 @@ function update(incoming) {
     modeOptions(true);
     benchmarkGuide();
   }
-  const corePanels = data.core_panels ?? Object.keys(data.panels).length;
-  const coreEdits = data.core_edits ?? data.entries;
-  el("coverage").innerHTML = `<div><dt>In-scope edits</dt><dd>${number(coreEdits)}</dd></div>
-    <div><dt>In-scope panels</dt><dd>${corePanels} / ${Object.keys(data.panels).length}</dd></div>
-    <div><dt>Policies scored</dt><dd>${Object.keys(data.models).length} / ${data.roster.length}</dd></div>`;
+  el("coverage").textContent = `${Object.keys(data.models).length}/${data.roster.length} scored`;
   el("state").textContent = data.status;
   el("stamp").textContent = (live ? "Live · " : "Snapshot · ") + data.updated;
   el("release").textContent = data.release + " · " + data.digest;
@@ -354,6 +664,41 @@ function update(incoming) {
     || '<tr><td colspan="6" class="empty">Paired comparisons appear as full runs finish.</td></tr>';
   render();
 }
+for (const id of ["panel", "generator", "difficulty"]) {
+  el(id).addEventListener("change", event => {
+    if (event.target.type !== "checkbox" || !data) return;
+    if (event.target.checked) multi[id].selected.add(event.target.value);
+    else multi[id].selected.delete(event.target.value);
+    syncMultiSummary(id);
+    render();
+  });
+  el(id).addEventListener("click", event => {
+    if (event.target.closest("[data-multi-clear]")) {
+      setMulti(id, []);
+      render();
+    }
+  });
+  el(id).addEventListener("toggle", () => {
+    if (el(id).open) {
+      for (const other of document.querySelectorAll("details.multi, #column-choice")) {
+        if (other !== el(id)) other.open = false;
+      }
+    }
+  });
+}
+document.addEventListener("click", event => {
+  for (const d of document.querySelectorAll("details.multi[open], #column-choice[open]")) {
+    if (!d.contains(event.target)) d.open = false;
+  }
+});
+document.addEventListener("keydown", event => {
+  if (event.key === "Escape") {
+    for (const d of document.querySelectorAll("details.multi[open], #column-choice[open]")) {
+      d.open = false;
+      d.querySelector("summary")?.focus();
+    }
+  }
+});
 for (const id of controls) el(id).addEventListener(id === "query" ? "input" : "change", () => {
   if (!data) return;
   if (id === "mode") modeOptions(val("mode") === "visual");
@@ -376,7 +721,7 @@ el("suites").addEventListener("click", event => {
       el("scopeFilter").value = "";
       modeOptions();
     }
-    for (const id of ["panel","generator"]) el(id).value = "";
+    for (const id of ["panel","generator"]) setMulti(id, []);
     rerenderAndFocus("suites", `[data-suite="${suite}"]`);
   }
 });
@@ -384,17 +729,42 @@ el("head").addEventListener("click", event => {
   const button = event.target.closest("[data-sort]");
   if (button) {
     const key = button.dataset.sort;
-    sort = {key, direction: sort.key === key ? -sort.direction : ["name","status"].includes(key) ? 1 : -1};
+    sort = {key, direction: sort.key === key ? -sort.direction : ["name","status","meanFar"].includes(key) ? 1 : -1};
     rerenderAndFocus("head", `[data-sort="${key}"]`);
   }
 });
 el("models").addEventListener("click", event => {
+  const metricBtn = event.target.closest("[data-detail-metric]");
+  if (metricBtn) {
+    detailMetric = metricBtn.dataset.detailMetric;
+    const owner = metricBtn.dataset.owner;
+    render();
+    [...el("models").querySelectorAll(`[data-detail-metric="${detailMetric}"]`)].find(b => b.dataset.owner === owner)?.focus();
+    return;
+  }
   const name = event.target.closest("[data-model]")?.dataset.model;
   if (name) {
     if (openModels.has(name)) openModels.delete(name);
     else openModels.add(name);
     render();
     [...el("models").querySelectorAll("[data-model]")].find(b => b.dataset.model === name)?.focus();
+  }
+});
+el("profile-pills").addEventListener("click", event => {
+  const remove = event.target.closest("[data-remove-profile]")?.dataset.removeProfile;
+  if (remove && profileModels) {
+    profileModels = profileModels.filter(n => n !== remove);
+    render();
+    el("profile-add")?.focus();
+  }
+});
+el("profile-pills").addEventListener("change", event => {
+  if (event.target.id === "profile-add" && event.target.value) {
+    const chosen = event.target.value;
+    if (!profileModels.includes(chosen) && profileModels.length < 3) {
+      profileModels = [...profileModels, chosen];
+      render();
+    }
   }
 });
 el("columns").addEventListener("change", event => {
@@ -407,10 +777,10 @@ el("catalog").addEventListener("click", event => {
   const key = event.target.closest("[data-case]")?.dataset.case;
   const row = selectedCells().find(item => item.id === key);
   if (row) {
-    el("panel").value = row.panel;
-    el("generator").value = row.generator;
+    setMulti("panel", [row.panel]);
+    setMulti("generator", [row.generator]);
     render();
-    el("generator").focus();
+    el("generator").querySelector("summary")?.focus();
   }
 });
 el("benchmark-cards").addEventListener("click", event => {
@@ -425,16 +795,29 @@ el("benchmark-cards").addEventListener("click", event => {
     el("scopeFilter").value = "";
     modeOptions();
   }
-  for (const id of ["generator","difficulty","benchmarkYear","generatorYear"]) el(id).value = "";
+  for (const id of ["benchmarkYear","generatorYear"]) el(id).value = "";
+  setMulti("generator", []);
+  setMulti("difficulty", []);
   suite = "";
-  el("panel").value = panel;
+  setMulti("panel", [panel]);
   render();
   el("board-title").focus();
 });
+el("more-filters-toggle").addEventListener("click", () => {
+  const panel = el("more-filters");
+  const open = panel.hidden;
+  panel.hidden = !open;
+  const btn = el("more-filters-toggle");
+  btn.setAttribute("aria-expanded", String(open));
+  btn.querySelector(".caret").textContent = open ? "▾" : "▸";
+});
 el("reset").addEventListener("click", () => {
-  for (const id of ["query","panel","generator","difficulty","benchmarkYear","generatorYear"]) el(id).value = "";
-  el("scopeFilter").value = val("mode") === "visual" ? "core" : "";
-  modeOptions();
+  for (const id of ["query","benchmarkYear","generatorYear"]) el(id).value = "";
+  for (const id of ["panel","generator","difficulty"]) setMulti(id, []);
+  el("mode").value = "visual";
+  el("policy").value = "common";
+  el("zeroShot").checked = true;
+  modeOptions(true);
   suite = "";
   sort = {key:"auc",direction:-1};
   render();

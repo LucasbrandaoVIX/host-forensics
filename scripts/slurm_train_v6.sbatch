@@ -6,7 +6,7 @@
 #SBATCH --cpus-per-task=16
 #SBATCH --mem=64G
 #SBATCH --time=18:00:00
-#SBATCH --output=/mnt/cluster-nfs/resultados/lubrandao/host_v6/host-v6-%j.out
+#SBATCH --output=host-v6-%j.out
 
 set -euo pipefail
 
@@ -14,10 +14,10 @@ echo "=== HoST v6 Slurm Job ${SLURM_JOB_ID} on $(hostname) ==="
 date -u
 nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv
 
-BASE="/home/lubrandao/host_v6"
+BASE="${HOME}/host_v6"
 REPO="${BASE}/repo"
 OUT_NVME="${BASE}/checkpoints/v6_flagship"
-OUT_NFS="/mnt/cluster-nfs/resultados/lubrandao/host_v6/${SLURM_JOB_ID}"
+OUT_NFS="/mnt/cluster-nfs/resultados/${USER}/host_v6/${SLURM_JOB_ID}"
 CONTAINER="/mnt/cluster-slurm/images/pytorch25-cuda128.sif"
 
 mkdir -p "${OUT_NVME}" "${OUT_NFS}"
@@ -34,7 +34,7 @@ sync_artifacts() {
 trap sync_artifacts EXIT
 
 apptainer exec --nv \
-    -B "/home/lubrandao:/home/lubrandao" \
+    -B "${HOME}:${HOME}" \
     -B "/mnt/cluster-nfs:/mnt/cluster-nfs" \
     "${CONTAINER}" \
     bash -lc "
