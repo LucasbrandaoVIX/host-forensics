@@ -251,6 +251,62 @@ class V6(Detector):
         return values, events, (int(item["visible"].sum()), int(item["valid"].sum()))
 
 
+class V65(Detector):
+    audio = False
+
+    def __init__(self, saved, device):
+        from host_forensics.models.v65 import VISUAL_ENCODERS, HoSTV65
+        cfg = saved["config"]
+        if not str(cfg.get("version", "")).startswith("6.5") or cfg.get("encoders") != VISUAL_ENCODERS:
+            raise ValueError("This adapter requires HoST v6.5 with its pinned visual encoder.")
+        self.step = saved["step"]
+        self.policy = saved["calibration"]
+        self.length_gamma = float(self.policy.get("length_gamma", 0.0))
+        self.device = device
+        self.model = HoSTV65(
+            width=cfg["width"],
+            mode=cfg["mode"],
+            fast=not cfg.get("no_mouth", False),
+            ctx_size=cfg.get("ctx_size", 320),
+            vision_chunk=cfg.get("vision_chunk", 64),
+            lora_rank=cfg.get("lora_rank", 8),
+            lora_blocks=cfg.get("lora_blocks", 8),
+            principal_rank=cfg.get("principal_rank", 512),
+            dino_drop_prob=0.0,
+            sem_drop_prob=0.0,
+        )
+        self.model.load_trainable_state_dict(saved["model"])
+        self.model.to(device).eval()
+        torch.backends.mha.set_fastpath_enabled(False)
+
+    @torch.inference_mode()
+    def score(self, path, length, mode):
+        res = super().score(path, length, mode)
+        if self.length_gamma > 0.0 and res["scores"][0] is not None:
+            res["scores"][0] = float(res["scores"][0]) - self.length_gamma * math.log(max(1, int(res["windows"])))
+        return res
+
+    def window(self, path, start, length, mode):
+        from host_forensics.data.v65 import View, sample
+        item = sample(View(path, -1, -1), start)
+        batch = {k: torch.as_tensor(v).unsqueeze(0).to(self.device) for k, v in item.items()}
+        out = self.model(batch)
+        values, events = [None, None], [[], []]
+        if bool(out["has_valid"][0, 0].item()):
+            values[0] = out["score"][0, 0].item()
+            logits = out["logits"][0, 0].float().cpu().numpy()
+            valid = out["valid"][0, 0].cpu().numpy()
+            offsets = out["bounds"][0, 0].float().cpu().numpy()
+            for i in np.argsort(-logits)[:12]:
+                t = start + (int(i) + 0.5) / 20.0
+                if valid[i] and t < length:
+                    lo, hi = offsets[i].tolist()
+                    a, b = max(start, t - lo), min(start + 4.0, length, t + hi)
+                    if b > a:
+                        events[0].append((float(logits[i]), a, b, t))
+        return values, events, (int(item["visible"].sum()), int(item["valid"].sum()))
+
+
 def load_model(path, device):
     with torch.serialization.safe_globals([c for c in vars(config).values() if is_dataclass(c)]):
         saved = torch.load(path, map_location="cpu", weights_only=True)
@@ -258,7 +314,9 @@ def load_model(path, device):
         cls = Legacy
     else:
         ver = str(saved["config"].get("version", ""))
-        if ver.startswith("6."):
+        if ver.startswith("6.5"):
+            cls = V65
+        elif ver.startswith("6."):
             cls = V6
         else:
             cls = V5 if "version" in saved["config"] else V50
