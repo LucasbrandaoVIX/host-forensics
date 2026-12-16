@@ -103,7 +103,7 @@ class V5(Detector):
         if mode == "visual":
             item["amask"].fill(False)
             item["audio"].fill(0)
-        batch = {k: torch.from_numpy(v).unsqueeze(0).to(self.device) for k, v in item.items()}
+        batch = {k: torch.as_tensor(v).unsqueeze(0).to(self.device) for k, v in item.items()}
         out = self.model(batch)  # Match FP32 single-recording inference.
         values, events = [None, None], [[], []]
         for k, present in enumerate(out["valid"][0].any(-1).tolist()):
@@ -233,7 +233,7 @@ class V6(Detector):
     def window(self, path, start, length, mode):
         from host_forensics.data.v6 import View, sample
         item = sample(View(path, -1, -1), start)
-        batch = {k: torch.from_numpy(v).unsqueeze(0).to(self.device) for k, v in item.items()}
+        batch = {k: torch.as_tensor(v).unsqueeze(0).to(self.device) for k, v in item.items()}
         out = self.model(batch)
         values, events = [None, None], [[], []]
         if bool(out["has_valid"][0, 0].item()):

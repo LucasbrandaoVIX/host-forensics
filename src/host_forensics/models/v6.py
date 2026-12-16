@@ -512,7 +512,21 @@ class HoSTV6(nn.Module):
         }
 
     def load_trainable_state_dict(self, weights):
-        missing, extra = self.load_state_dict(weights, strict=False)
+        # Remap transformers 4.x (`frozen.vision.layer.`) <-> 5.x (`frozen.vision.model.layer.`) LoRA keys.
+        expected_keys = set(self.trainable_state_dict().keys())
+        remapped = {}
+        for k, v in weights.items():
+            if k not in expected_keys:
+                if k.startswith("frozen.vision.layer."):
+                    alt = "frozen.vision.model." + k[len("frozen.vision."):]
+                    if alt in expected_keys:
+                        k = alt
+                elif k.startswith("frozen.vision.model.layer."):
+                    alt = "frozen.vision." + k[len("frozen.vision.model."):]
+                    if alt in expected_keys:
+                        k = alt
+            remapped[k] = v
+        missing, extra = self.load_state_dict(remapped, strict=False)
         bad_missing = [k for k in missing if (not k.startswith("frozen.")) or (".lora_" in k)]
         if extra or bad_missing:
             raise ValueError(f"Incompatible v6 checkpoint: extra={extra[:5]}, missing={bad_missing[:5]}")
