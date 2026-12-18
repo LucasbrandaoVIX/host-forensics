@@ -143,7 +143,8 @@ class HypersphericalGlobalHead(nn.Module):
         u_mouth = F.normalize(mouth_tok, dim=-1, eps=1e-5)
         u_in = F.normalize(u_cls + 0.50 * u_face + 0.25 * u_mouth, dim=-1, eps=1e-5)
 
-        delta = self.res_mlp(u_in.to(cls_tokens.dtype)).float()
+        s_dim = math.sqrt(float(u_in.shape[-1]))
+        delta = self.res_mlp((u_in * s_dim).to(cls_tokens.dtype)).float() / s_dim
         u_emb = F.normalize(u_in + 0.25 * delta, dim=-1, eps=1e-5)
 
         w_proto = F.normalize(self.proto.float(), dim=-1, eps=1e-5)
@@ -210,12 +211,13 @@ class CosineSTHostSHDC(nn.Module):
         self.sem_gain_logit = nn.Parameter(torch.zeros(width))  # 0.60 * sigmoid(0) = 0.30
 
     def forward(self, tokens, ref, face_mask, context_mask):
-        b, t, p, _ = tokens.shape
+        b, t, p, d = tokens.shape
+        s_rms = math.sqrt(float(d))
         u = F.normalize(tokens.float(), dim=-1, eps=1e-5)  # (B, T, P, 1024)
 
-        # Median-centered unit-sphere anchor gate (strictly bounded in [-2, 2], zero 1/std blowup)
+        # Median-centered unit-RMS anchor gate (strictly bounded, O(1) variance, zero 1/std blowup)
         u_med = u.median(dim=2, keepdim=True).values
-        alpha_logits = self.anchor_gate((u - u_med).to(tokens.dtype)).squeeze(-1).float()
+        alpha_logits = self.anchor_gate(((u - u_med) * s_rms).to(tokens.dtype)).squeeze(-1).float()
         alpha = torch.sigmoid(alpha_logits)
 
         # 1. Spatial host prototype strictly on outside-face patches `ref`
@@ -245,11 +247,11 @@ class CosineSTHostSHDC(nn.Module):
         d_tm = (u - u_tm) * has_tm_f.unsqueeze(-1)
         cos_tm = (1.0 - (u * u_tm).sum(dim=-1)).clamp(0.0, 2.0) * has_tm_f
 
-        h_sp = self.sp_diff_proj(d_sp.to(tokens.dtype)) * self.sp_gain.to(tokens.dtype) * has_sup_f.to(tokens.dtype)
-        h_tm = self.tm_diff_proj(d_tm.to(tokens.dtype)) * self.tm_gain.to(tokens.dtype) * has_tm_f.unsqueeze(-1).to(tokens.dtype)
+        h_sp = self.sp_diff_proj((d_sp * s_rms).to(tokens.dtype)) * self.sp_gain.to(tokens.dtype) * has_sup_f.to(tokens.dtype)
+        h_tm = self.tm_diff_proj((d_tm * s_rms).to(tokens.dtype)) * self.tm_gain.to(tokens.dtype) * has_tm_f.unsqueeze(-1).to(tokens.dtype)
 
         sem_gain = (0.60 * torch.sigmoid(self.sem_gain_logit)).to(tokens.dtype)
-        h_sem = self.sem_proj(u.to(tokens.dtype)) * sem_gain
+        h_sem = self.sem_proj((u * s_rms).to(tokens.dtype)) * sem_gain
         if self.training and self.sem_drop_prob > 0.0:
             keep = (torch.rand((b, 1, 1, 1), device=tokens.device) >= self.sem_drop_prob).to(tokens.dtype)
             h_sem = h_sem * (keep / (1.0 - self.sem_drop_prob))
@@ -426,9 +428,10 @@ class CosineFastForensics(nn.Module):
             um_med = F.normalize(um_med, dim=-1, eps=1e-4)
         has_tm = (visible.sum(dim=1) >= 6)[:, None, None].float()
 
-        c_lip = u_m - u_u
-        c_temp = (u_m - um_med) * has_tm
-        c_swap = u_u - u_h
+        s_fast = math.sqrt(float(self.out_dim))
+        c_lip = (u_m - u_u) * s_fast
+        c_temp = (u_m - um_med) * s_fast * has_tm
+        c_swap = (u_u - u_h) * s_fast
         cos_lip = (1.0 - (u_m * u_u).sum(dim=-1, keepdim=True)).clamp(0.0, 2.0)
         cos_temp = (1.0 - (u_m * um_med).sum(dim=-1, keepdim=True)).clamp(0.0, 2.0) * has_tm
         cos_swap = (1.0 - (u_u * u_h).sum(dim=-1, keepdim=True)).clamp(0.0, 2.0)

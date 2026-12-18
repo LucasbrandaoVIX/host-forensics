@@ -4,8 +4,8 @@
 #SBATCH --nodelist=SCISERVER02
 #SBATCH --gres=gpu:rtx5090:1
 #SBATCH --cpus-per-task=16
-#SBATCH --mem=64G
-#SBATCH --time=12:00:00
+#SBATCH --mem=80G
+#SBATCH --time=16:00:00
 #SBATCH --output=host-v66-%j.out
 
 set -euo pipefail
@@ -61,7 +61,7 @@ apptainer exec --nv \
             --micro 8 \
             --workers 8 \
             --ctx-size 320 \
-            --vision-chunk 32 \
+            --vision-chunk 64 \
             --width 256 \
             --lr 2.0e-4 \
             --ln-lr 1.0e-4 \

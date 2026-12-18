@@ -12,7 +12,7 @@
   "micro": 8,
   "workers": 8,
   "ctx_size": 320,
-  "vision_chunk": 32,
+  "vision_chunk": 64,
   "width": 256,
   "tune_ln": true,
   "grad_checkpointing": true,
