@@ -563,8 +563,16 @@ class HoSTV66(nn.Module):
 
     def train(self, mode=True):
         super().train(mode)
-        # Keep pretrained backbone dropouts/behaviors in eval mode while LayerNorm weights train
-        self.frozen.vision.eval()
+        # DINOv3 has zero dropout (attention_dropout=0, drop_path_rate=0) and no BatchNorm;
+        # keeping vision.train(mode) when grad_checkpointing is active lets HF transformers
+        # actually invoke gradient checkpointing across all 24 layers while any dropout stays eval.
+        if mode and self.tune_ln and self.frozen.grad_checkpointing:
+            self.frozen.vision.train(True)
+            for m in self.frozen.vision.modules():
+                if isinstance(m, (nn.Dropout, nn.Dropout2d, nn.Dropout3d)):
+                    m.eval()
+        else:
+            self.frozen.vision.eval()
         self.frozen.training = mode
         return self
 
