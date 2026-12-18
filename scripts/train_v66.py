@@ -176,6 +176,10 @@ class _RecordingDecodeDataset(Dataset):
         return out
 
 
+def _first_item(b):
+    return b[0]
+
+
 def predecode_eval_v66(items, workers, yunet_path, batch_size=16):
     """Single-pass sequential predecode of all dev or cal recordings (fast, zero seek corruption)."""
     loader = DataLoader(
@@ -183,7 +187,7 @@ def predecode_eval_v66(items, workers, yunet_path, batch_size=16):
         batch_size=1,
         shuffle=False,
         num_workers=min(workers, 8),
-        collate_fn=lambda b: b[0],
+        collate_fn=_first_item,
         multiprocessing_context="spawn" if workers > 0 else None,
         worker_init_fn=_worker_init if workers > 0 else None,
     )
