@@ -33,9 +33,9 @@
   },
   "aliases": {"v5.1-best-calnorm": "v5.1", "v5.1-last-calnorm": "v5.1-last"},
   "groups": [
-    ["v7o"],
     ["v6.6"],
     ["v6.5"],
+    ["v7o"],
     ["v6"],
     ["v4-dino"],
     ["v3-dino"],

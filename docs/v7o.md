@@ -1,6 +1,6 @@
 # HoST v7o (OmniHost) — General-Purpose Single-Backbone Spatio-Temporal Detector & Localizer
 
-> **Status:** Validated baseline (`exp/v7o-omnihost`, single seed `seed=17`, `6,000` steps, best checkpoint `step 5500` from Slurm Job `1194`). Evaluated on the locked 14-panel HoSTBench core release (`3,320` recordings) and on the strictly source-disjoint 51-group ANAKIN 0-shot holdout (general non-face scene/object manipulations). Findings and architectural bottlenecks below define the roadmap for **HoST v7.1**.
+> **Status:** **Archived / superseded by [HoST v6.6](v6_6.md).** `v7o` (`exp/v7o-omnihost`, `seed=17`, `6,000` steps, `step 5500` from Slurm Job `1194`) underperformed `HoST v6.6` on HoSTBench (`82.19%` Core AUROC / `7.51%` Mean FAR / `52.50%` Max FAR despite multi-corpus training vs. `v6.6`'s `86.63%` AUROC / `1.40%` Mean FAR / `5.56%` Max FAR trained strictly on FF++ c23). It is retained solely for historical benchmark reproducibility; future development continues on the **`HoST v6.6`** architecture rather than `v7o`.
 
 ---
 
