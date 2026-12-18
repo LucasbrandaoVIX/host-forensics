@@ -1,0 +1,50 @@
+{
+  "name": "v7o-omnihost",
+  "version": "7o.0",
+  "description": "OmniHost v7o: single adapted DINOv3-L/16 (GenD LN + Effort/DINOv3-IML Orthogonal QKV-LoRA), native 12 Hz Global + 1:1 tiles, mask-free hyperspherical self-consistency, ActionFormer temporal pyramid, and 4-loss objective.",
+  "train_cohorts": {
+    "manipulated": [
+      "FF++ c23 (<720: Deepfakes, FaceSwap, Face2Face, NeuralTextures; pair-aligned)",
+      "MAVOS-DD InSwapper (1080p wide/multi-person)",
+      "MAVOS-DD LivePortrait (HD multilingual; resolution & duration matched)",
+      "LAV-DF train (visual localized edits 0.2-2.7s)",
+      "ANAKIN (URL-disjoint 80%: inpainting, splicing, swap + binary masks)"
+    ],
+    "genuine_hosts_for_omni_sbv": [
+      "ANAKIN trimmed (~800 Vimeo real videos)",
+      "HDTF (~70 unique 1080p speakers)",
+      "VFHQ genuine reals (from LipSync-A, excluding TalkLip fakes & sealed LatentSync)",
+      "FF++ / MAVOS-DD / LAV-DF genuine views"
+    ],
+    "excluded_from_train": [
+      "TalkLip fakes (24 vs 25 fps sync drift; keeps AV-Deepfake1M++ LRS3 100% 0-shot)",
+      "MOZAIC fakes (224x224 redundancy with MAVOS InSwapper)",
+      "FaceShifter, FF++ >= 860, LAV-DF test, ANAKIN holdout 10%, all 9 HoSTBench 0-shot panels"
+    ]
+  },
+  "hyperparameters": {
+    "width": 256,
+    "img_size": 320,
+    "fps": 12,
+    "t_frames": 48,
+    "lora_rank": 8,
+    "lora_start_block": 4,
+    "principal_rank": 256,
+    "tune_layernorm": true,
+    "sbv_prob": 0.35,
+    "real_host_sbv_prob": 0.85,
+    "perturb_prob": 0.45,
+    "webcam_prob": 0.14,
+    "benign_shift_prob": 0.12,
+    "spatial_weight": 0.40,
+    "temporal_weight": 0.70,
+    "pair_weight": 0.35,
+    "lr": 2.5e-4,
+    "backbone_lr": 4e-5,
+    "groups": 12,
+    "micro": 6,
+    "phase1_steps": 1500,
+    "phase2_steps": 4500,
+    "seed": 17
+  }
+}

@@ -27,10 +27,12 @@
     "v5.1-last-calnorm": "v5_1/flagship/calibrated_last_calnorm.pt",
     "v5.2": "v5_2/flagship/calibrated.pt",
     "v6": "v6/flagship/calibrated.pt",
-    "v6.5": "v6_5/flagship/calibrated.pt"
+    "v6.5": "v6_5/flagship/calibrated.pt",
+    "v7o": "v7o/omnihost_v7o_seed17_slurm1194/calibrated.pt"
   },
   "aliases": {"v5.1-best-calnorm": "v5.1", "v5.1-last-calnorm": "v5.1-last"},
   "groups": [
+    ["v7o"],
     ["v6.5"],
     ["v6"],
     ["v4-dino"],
@@ -59,6 +61,7 @@
     ["v3-av"]
   ],
   "comparisons": [
+    ["v6.5", "v7o"], ["v6", "v7o"],
     ["v6", "v6.5"], ["v5.1-last", "v6.5"], ["v4-dino", "v6.5"], ["v3-dino", "v6.5"],
     ["v5.1-last", "v6"], ["v4-dino", "v6"], ["v3-dino", "v6"], ["v5.2", "v6"],
     ["v5.1", "v5.2"], ["v5.1-last", "v5.2"], ["v5.1", "v5.1-last"],
@@ -102,6 +105,11 @@
       "label": "Visual-only v6.5 (step 10000): Native-HD 320px, STHostSHDC, DualRefFastForensics, FF++ c23 (<720), LAV-DF visual-heavy, MAVOS-DD (LivePortrait, InSwapper), LipSync-A (TalkLip), capped MOZAIC, Multi-SBV v2, symmetric perturbations",
       "panels": ["ffpp_c23", "lavdf"],
       "generators": ["Deepfakes", "Face2Face", "FaceSwap", "NeuralTextures", "InSwapper", "LivePortrait", "TalkLip", "TalkLip-p1", "TalkLip-p2", "TalkLip-p3"]
+    },
+    "v7o_visual": {
+      "label": "Visual-only OmniHost v7o (step 5500): Single-backbone DINOv3-L/16 (GenD LN + Effort Orthogonal QKV-LoRA), face-detector-free Global + motion-guided 1:1 native tile, ActionFormer pyramid + SpatialMaskDecoder, FF++ c23 (<720), LAV-DF visual, MAVOS-DD (LivePortrait, InSwapper), ANAKIN (80% URL-disjoint), HDTF/VFHQ reals, Omni-SBV (zero TalkLip/MOZAIC fakes)",
+      "panels": ["ffpp_c23", "lavdf"],
+      "generators": ["Deepfakes", "Face2Face", "FaceSwap", "NeuralTextures", "InSwapper", "LivePortrait"]
     }
   },
   "model_training": {
@@ -132,6 +140,7 @@
     "v5.1-last-calnorm": "v5_multi",
     "v5.2": "v5_multi",
     "v6": "v6_visual",
-    "v6.5": "v65_visual"
+    "v6.5": "v65_visual",
+    "v7o": "v7o_visual"
   }
 }
