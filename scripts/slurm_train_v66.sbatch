@@ -1,7 +1,7 @@
 #!/bin/bash
 #SBATCH --job-name=host-v66-ffpp
 #SBATCH --partition=gpu
-#SBATCH --nodelist=SCISERVER02
+#SBATCH --nodelist=SCISERVER00
 #SBATCH --gres=gpu:rtx5090:1
 #SBATCH --cpus-per-task=16
 #SBATCH --mem=80G
