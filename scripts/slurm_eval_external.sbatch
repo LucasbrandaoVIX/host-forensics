@@ -1,0 +1,73 @@
+#!/bin/bash
+#SBATCH --job-name=host-ext-sota
+#SBATCH --partition=gpu
+#SBATCH --gres=gpu:1
+#SBATCH --cpus-per-task=16
+#SBATCH --mem=64G
+#SBATCH --time=03:00:00
+#SBATCH --output=/mnt/cluster-nfs/resultados/lubrandao/ext_sota_eval/slurm-%x-%j.out
+
+set -euo pipefail
+
+MODELS="${MODELS:?Set MODELS env var (space-separated external model names)}"
+BASE="${HOME}/ext_eval"
+NFS_OUT="/mnt/cluster-nfs/resultados/${USER}/ext_sota_eval"
+CONTAINER="/mnt/cluster-slurm/images/pytorch25-cuda128.sif"
+
+echo "=== HoSTBench External SOTA Eval (Job ${SLURM_JOB_ID}) on $(hostname) ==="
+echo "Models: ${MODELS}"
+date -u
+nvidia-smi --query-gpu=name,memory.total,memory.free --format=csv
+
+mkdir -p "${BASE}/pydeps" "${BASE}/out" "${BASE}/cache" "${BASE}/hf_cache" "${NFS_OUT}"
+
+# Install lightweight extra Python deps into isolated pydeps without shadowing container torch/numpy/scipy.
+apptainer exec --nv \
+    -B "${HOME}:${HOME}" \
+    -B "/mnt/cluster-nfs:/mnt/cluster-nfs" \
+    "${CONTAINER}" \
+    bash -lc "
+        set -euo pipefail
+        if [ ! -f '${BASE}/pydeps/.ready' ]; then
+            pip install --no-cache-dir --upgrade --target '${BASE}/pydeps' \
+                'av' \
+                'opencv-python-headless==4.10.0.84' \
+                'transformers==4.57.6' \
+                'timm==1.0.15' \
+                'ftfy' \
+                'fvcore' \
+                'iopath' \
+                'parameterized'
+            pip install --no-cache-dir --no-deps --target '${BASE}/pydeps' pytorchvideo
+            rm -rf '${BASE}/pydeps'/torch* '${BASE}/pydeps'/numpy* '${BASE}/pydeps'/nvidia* \
+                   '${BASE}/pydeps'/triton* '${BASE}/pydeps'/sympy* '${BASE}/pydeps'/scipy* \
+                   '${BASE}/pydeps'/PIL* '${BASE}/pydeps'/Pillow*
+            touch '${BASE}/pydeps/.ready'
+        fi
+
+        cd '${BASE}/repo'
+        export PYTHONPATH='${BASE}/pydeps:${BASE}/repo/src'
+        export HF_HOME='${BASE}/hf_cache'
+        export HF_HUB_CACHE='${BASE}/hf_cache'
+        export TORCH_HOME='${BASE}/torch_cache'
+        export OMP_NUM_THREADS=1
+        export OPENBLAS_NUM_THREADS=1
+        export MKL_NUM_THREADS=1
+        export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
+
+        python3 -u scripts/run_external_baselines.py \
+            --config '${BASE}/benchmark_slurm.json' \
+            --lock '${BASE}/full.json' \
+            --models ${MODELS} \
+            --weights-root '${BASE}/weights' \
+            --repos-root '${BASE}/repos' \
+            --out-dir '${BASE}/out' \
+            --cache '${BASE}/cache' \
+            --overwrite
+
+        for m in ${MODELS}; do
+            cp -f '${BASE}/out/'\"\${m}.json\" '${NFS_OUT}/'\"\${m}.json\"
+        done
+    "
+
+echo "=== Completed ${MODELS} at $(date -u) ==="
