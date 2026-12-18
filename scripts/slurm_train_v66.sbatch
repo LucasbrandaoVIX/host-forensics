@@ -19,11 +19,13 @@ REPO="${BASE}/repo"
 OUT_NVME="${BASE}/checkpoints/v66_flagship"
 OUT_NFS="/mnt/cluster-nfs/resultados/${USER}/host_v66/${SLURM_JOB_ID}"
 CONTAINER="/mnt/cluster-slurm/images/pytorch25-cuda128.sif"
+SHM_DIR=$(mktemp -d "/tmp/host_v66_shm_${SLURM_JOB_ID}_XXXXXX")
 
 mkdir -p "${OUT_NVME}"
 mkdir -p "${OUT_NFS}" 2>/dev/null || true
 
-sync_artifacts() {
+cleanup_and_sync() {
+    rm -rf "${SHM_DIR}" 2>/dev/null || true
     echo "Syncing lightweight checkpoints, manifest, and reports to ${OUT_NFS}..."
     mkdir -p "${OUT_NFS}" 2>/dev/null || true
     for f in calibrated.pt calibrated_last.pt best.pt complete.json config.json manifest.json; do
@@ -33,11 +35,12 @@ sync_artifacts() {
     done
     cp -f "${OUT_NVME}"/dev-*.json "${OUT_NFS}/" 2>/dev/null || true
 }
-trap sync_artifacts EXIT
+trap cleanup_and_sync EXIT
 
 apptainer exec --nv \
     -B "${HOME}:${HOME}" \
     -B "/mnt/cluster-nfs:/mnt/cluster-nfs" \
+    -B "${SHM_DIR}:/dev/shm" \
     "${CONTAINER}" \
     bash -lc "
         set -euo pipefail
