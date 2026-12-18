@@ -67,7 +67,9 @@ Full scope boundaries and ICML evaluation criteria are specified in [docs/resear
 
 ## 2. Architecture
 
-The active pipeline (`HoST v5.3 --visual-only`) operates exclusively on decoded video frames in 4-second sliding windows (`2 s` stride), decoupling visual forensics from audio models (`WavLM`, `Vocos`) so all capacity, memory, and training updates concentrate on visual artifacts and host-context consistency.
+> **Active Flagship Architecture — `HoST v6.6` ([docs/v6_6.md](docs/v6_6.md)):** The retained base architecture going forward is **`HoST v6.6`** (`86.63%` Core AUROC, `1.40%` Mean FAR, `5.56%` Max Panel FAR on HoSTBench trained strictly on `FF++ c23`—outperforming all FF++ c23 external baselines and superseding the archived `v7o` redesign). Live leaderboard: [HoSTBench GitHub Pages](https://lucasbrandaovix.github.io/host-forensics/). See [docs/v6_6.md](docs/v6_6.md) for the full `v6.6` specification and [docs/v6_5.md](docs/v6_5.md) for the multi-corpus `v6.5` reference.
+
+The v5.3 foundation pipeline below (`HoST v5.3 --visual-only`) operates exclusively on decoded video frames in 4-second sliding windows (`2 s` stride), decoupling visual forensics from audio models (`WavLM`, `Vocos`) so all capacity, memory, and training updates concentrate on visual artifacts and host-context consistency.
 
 ```mermaid
 flowchart LR
