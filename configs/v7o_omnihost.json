@@ -1,7 +1,7 @@
 {
-  "name": "v7-omnihost",
-  "version": "7.0",
-  "description": "OmniHost v7: single adapted DINOv3-L/16 (GenD LN + Effort/DINOv3-IML Orthogonal QKV-LoRA), native 12 Hz Global + 1:1 tiles, mask-free hyperspherical self-consistency, ActionFormer temporal pyramid, and 4-loss objective.",
+  "name": "v7o-omnihost",
+  "version": "7o.0",
+  "description": "OmniHost v7o: single adapted DINOv3-L/16 (GenD LN + Effort/DINOv3-IML Orthogonal QKV-LoRA), native 12 Hz Global + 1:1 tiles, mask-free hyperspherical self-consistency, ActionFormer temporal pyramid, and 4-loss objective.",
   "train_cohorts": {
     "manipulated": [
       "FF++ c23 (<720: Deepfakes, FaceSwap, Face2Face, NeuralTextures; pair-aligned)",

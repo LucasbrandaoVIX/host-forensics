@@ -1,4 +1,4 @@
-"""HoST v7 (OmniHost) visual-only architecture:
+"""HoST v7o (OmniHost) visual-only architecture:
 A clean, single-backbone, mask-free spatio-temporal detector and localizer.
 
 Pipeline (5 unified stages):
@@ -23,7 +23,7 @@ from torch.nn import functional as F
 
 from torch.utils.checkpoint import checkpoint as grad_ckpt
 
-from host_forensics.data.v7 import CLIP_DUR, FPS, IMG_SIZE, PATCH_GRID, PATCH_SIZE, T_FRAMES
+from host_forensics.data.v7o import CLIP_DUR, FPS, IMG_SIZE, PATCH_GRID, PATCH_SIZE, T_FRAMES
 from host_forensics.models.v5 import (
     TAP_LAYERS,
     VISION_ENCODER,
@@ -48,7 +48,7 @@ def _topk_valid_mean(logits: torch.Tensor, valid: torch.Tensor, k: int = 4) -> t
     return (top_vals * keep.float()).sum(dim=1) / denom
 
 
-def _inject_v7_lora(vision: nn.Module, lora_rank: int, lora_start_block: int, principal_rank: int):
+def _inject_v7o_lora(vision: nn.Module, lora_rank: int, lora_start_block: int, principal_rank: int):
     """Inject Orthogonal SVD-LoRA on QKV projections from lora_start_block..23."""
     if lora_rank <= 0:
         return
@@ -102,7 +102,7 @@ class OmniBackbone(nn.Module):
 
         if self.tune_layernorm:
             _unlock_layernorms(self.vision)
-        _inject_v7_lora(
+        _inject_v7o_lora(
             self.vision,
             lora_rank=self.lora_rank,
             lora_start_block=lora_start_block,
@@ -447,8 +447,8 @@ class ActionFormerPyramidHead(nn.Module):
         )
 
 
-class OmniHostV7(nn.Module):
-    """HoST v7 (OmniHost): Unified Single-Backbone Spatio-Temporal Manipulation Detector & Localizer."""
+class OmniHostV7o(nn.Module):
+    """HoST v7o (OmniHost): Unified Single-Backbone Spatio-Temporal Manipulation Detector & Localizer."""
 
     def __init__(
         self,
@@ -525,7 +525,7 @@ class OmniHostV7(nn.Module):
         missing, extra = self.load_state_dict(remapped, strict=False)
         bad_missing = [k for k in missing if k in expected_keys]
         if extra or bad_missing:
-            raise ValueError(f"Incompatible v7 checkpoint: extra={extra[:5]}, missing={bad_missing[:5]}")
+            raise ValueError(f"Incompatible v7o checkpoint: extra={extra[:5]}, missing={bad_missing[:5]}")
 
     def forward(self, batch: dict) -> dict:
         frames = batch["frames"].permute(0, 1, 4, 2, 3).float() / 255.0
@@ -644,14 +644,14 @@ def _focal_event_loss(logits: torch.Tensor, target: torch.Tensor, valid: torch.T
     return mean_valid(0.60 * focal + 0.40 * bal_bce, known)
 
 
-def objective_v7(
+def objective_v7o(
     out: dict,
     batch: dict,
     spatial_weight: float = 0.40,
     temporal_weight: float = 0.70,
     pair_weight: float = 0.35,
 ):
-    """Clean 4-loss objective for OmniHost v7:
+    """Clean 4-loss objective for OmniHost v7o:
       1. L_cls      : GenD Hyperspherical detection BCE + Genuine Alignment + Uniformity
       2. L_spatial  : Dense spatial mask BCE + Dice (exact) + weak MIL (unmasked fakes)
       3. L_temporal : ActionFormer multi-scale Focal + per-clip DIoU

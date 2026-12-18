@@ -1,11 +1,11 @@
-"""Unit tests for HoST v7 (OmniHost) architecture, Omni-SBV, data pipeline, and post-processing."""
+"""Unit tests for HoST v7o (OmniHost) architecture, Omni-SBV, data pipeline, and post-processing."""
 from types import SimpleNamespace
 
 import numpy as np
 import torch
 from torch import nn
 
-from host_forensics.data.v7 import (
+from host_forensics.data.v7o import (
     IMG_SIZE,
     PATCH_GRID,
     T_FRAMES,
@@ -14,11 +14,11 @@ from host_forensics.data.v7 import (
     render_global_view,
     render_native_tile,
 )
-from host_forensics.models.sbv_v7 import OmniSBV
-from host_forensics.models.v7 import (
-    OmniHostV7,
+from host_forensics.models.sbv_v7o import OmniSBV
+from host_forensics.models.v7o import (
+    OmniHostV7o,
     extract_spatial_regions,
-    objective_v7,
+    objective_v7o,
     soft_nms_1d,
 )
 
@@ -101,9 +101,9 @@ def _dummy_batch(b=2, t=8, img_size=64):
     )
 
 
-def test_omnihost_v7_forward_backward_and_checkpoint_remap():
+def test_omnihost_v7o_forward_backward_and_checkpoint_remap():
     torch.manual_seed(0)
-    model = OmniHostV7(
+    model = OmniHostV7o(
         width=64,
         img_size=64,
         n_frames=8,
@@ -134,7 +134,7 @@ def test_omnihost_v7_forward_backward_and_checkpoint_remap():
     assert out["pyr_bounds"].shape == (4, 15, 2)
     assert (out["pyr_bounds"] >= 0).all()
 
-    loss, parts = objective_v7(out, batch)
+    loss, parts = objective_v7o(out, batch)
     assert torch.isfinite(loss)
     assert parts.shape == (4,) and torch.isfinite(parts).all()
     loss.backward()

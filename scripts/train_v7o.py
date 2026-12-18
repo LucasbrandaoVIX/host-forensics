@@ -1,4 +1,4 @@
-"""HoST v7 (OmniHost) visual-only flagship training:
+"""HoST v7o (OmniHost) visual-only flagship training:
 - Single adapted backbone (DINOv3-L/16 + GenD LayerNorm + Effort/DINOv3-IML Orthogonal QKV-LoRA)
 - Native 12 Hz (48 frames / 4 s) Global + motion-guided 1:1 Native tiles (zero YuNet lock-in)
 - Parameter-free hyperspherical spatio-temporal self-consistency + Factorized ST-Transformer
@@ -24,14 +24,14 @@ import numpy as np
 import torch
 from torch.utils.data import DataLoader, Dataset
 
-from host_forensics.data import v7 as data
+from host_forensics.data import v7o as data
 from host_forensics.metrics.evaluation import _single_track_ap
-from host_forensics.models.v7 import (
+from host_forensics.models.v7o import (
     VISUAL_ENCODERS,
-    OmniHostV7,
+    OmniHostV7o,
     decide_tracks,
     fit_calibration,
-    objective_v7,
+    objective_v7o,
     soft_nms_1d,
 )
 
@@ -136,7 +136,7 @@ def eval_items(sets, calibration: bool, match_dev_duration: bool = True):
     for method, groups in order:
         if (not calibration) and method.endswith("_real"):
             continue
-        m_seed = int(hashlib.sha256(f"v7/{method}".encode()).hexdigest()[:8], 16)
+        m_seed = int(hashlib.sha256(f"v7o/{method}".encode()).hexdigest()[:8], 16)
         rng = random.Random(m_seed)
         groups = sorted(groups, key=lambda x: x.source)
         rng.shuffle(groups)
@@ -192,7 +192,7 @@ def build_eval_loader(items, workers: int, include_native_hd: bool = True):
 
 @torch.no_grad()
 def predict_eval(
-    model: OmniHostV7,
+    model: OmniHostV7o,
     loader: DataLoader,
     n_items: int,
     micro_eval: int = 4,
@@ -395,7 +395,7 @@ def learn_step(model, batch, optim, params, micro, args):
         x = {k: v[lo:lo + micro] for k, v in batch.items()}
         with torch.autocast("cuda", dtype=torch.bfloat16):
             out = model(x)
-            loss, parts = objective_v7(
+            loss, parts = objective_v7o(
                 out,
                 x,
                 spatial_weight=args.spatial_weight,
@@ -419,7 +419,7 @@ def calibrate_snapshot(model, state_dict, cal_items, cal_loader, cal_win_counts)
     adj_preds = raw_preds.copy()
     adj_preds[:, 0] = raw_preds[:, 0] - gamma * np.log(np.maximum(1, cal_win_counts))
     calibration = fit_calibration(adj_preds, cal_hv, vis_labels, target_far=0.05, visual_only=True)
-    calibration["schema"] = "v7_omnihost"
+    calibration["schema"] = "v7o_omnihost"
     calibration["length_gamma"] = float(gamma)
     return calibration
 
@@ -456,16 +456,16 @@ def train(args):
     for file in (
         Path(__file__),
         Path(data.__file__),
-        Path("src/host_forensics/models/v7.py"),
-        Path("src/host_forensics/models/sbv_v7.py"),
+        Path("src/host_forensics/models/v7o.py"),
+        Path("src/host_forensics/models/sbv_v7o.py"),
     ):
         if file.exists():
             code.update(file.read_bytes())
 
     config = dict(
         vars(args),
-        version="7.0",
-        architecture="OmniHostV7",
+        version="7o.0",
+        architecture="OmniHostV7o",
         visual_only=True,
         manifest_sha256=fingerprint,
         code_sha256=code.hexdigest(),
@@ -481,7 +481,7 @@ def train(args):
     publish(out / "manifest.json", info)
     del manifest, info
 
-    model = OmniHostV7(
+    model = OmniHostV7o(
         width=args.width,
         img_size=args.img_size,
         vision_chunk=args.vision_chunk,
@@ -494,7 +494,7 @@ def train(args):
 
     sbv_engine = None
     if args.sbv_prob > 0 or args.perturb_prob > 0 or args.webcam_prob > 0:
-        from host_forensics.models.sbv_v7 import OmniSBV
+        from host_forensics.models.sbv_v7o import OmniSBV
 
         sbv_engine = OmniSBV(
             device="cuda",
@@ -521,7 +521,7 @@ def train(args):
             head_params.append(p)
     params = head_params + adapt_params
     print(
-        f"OmniHost v7 trainable={sum(p.numel() for p in params):,} "
+        f"OmniHost v7o trainable={sum(p.numel() for p in params):,} "
         f"(head={sum(p.numel() for p in head_params):,}, backbone_ln+ortho_lora={sum(p.numel() for p in adapt_params):,}) "
         f"img={args.img_size} T={data.T_FRAMES} dev/cal={len(dev)}/{len(cal)} groups={args.groups}",
         flush=True,
@@ -677,7 +677,7 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--out", required=True)
     p.add_argument("--data-root", default="data/v5")
-    p.add_argument("--ext-root", default="data/v7_ext")
+    p.add_argument("--ext-root", default="data/v7o_ext")
     p.add_argument("--lav-root", default="/tmp/lavdf_xl_raw")
     p.add_argument("--lav-meta", required=True)
     p.add_argument("--ffpp-root", required=True)

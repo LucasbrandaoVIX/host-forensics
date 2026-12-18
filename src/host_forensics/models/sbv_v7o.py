@@ -1,4 +1,4 @@
-"""Universal GPU Omni-SBV + Symmetric Video Perturbation Engine for HoST v7 (OmniHost).
+"""Universal GPU Omni-SBV + Symmetric Video Perturbation Engine for HoST v7o (OmniHost).
 
 Design principles:
   - Zero face/mouth lock-in: synthesizes manipulations across 4 general spatial geometries
@@ -19,7 +19,7 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
-from host_forensics.data.v7 import CLIP_DUR, FPS, IMG_SIZE, MAX_INTERVALS, PATCH_GRID, PATCH_SIZE, T_FRAMES
+from host_forensics.data.v7o import CLIP_DUR, FPS, IMG_SIZE, MAX_INTERVALS, PATCH_GRID, PATCH_SIZE, T_FRAMES
 
 
 def _ensure_sbv_deps():
@@ -90,7 +90,7 @@ def _motion_blur_2d(x: torch.Tensor, ksize: int, vertical: bool = False) -> torc
 
 
 class OmniSBV(nn.Module):
-    """Universal on-the-fly GPU manipulation & real-world degradation engine for OmniHost v7."""
+    """Universal on-the-fly GPU manipulation & real-world degradation engine for OmniHost v7o."""
 
     def __init__(
         self,

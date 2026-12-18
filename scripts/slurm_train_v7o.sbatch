@@ -1,28 +1,29 @@
 #!/bin/bash
-#SBATCH --job-name=host-v7-omnihost
+#SBATCH --job-name=host-v7o-omnihost
 #SBATCH --partition=gpu
 #SBATCH --nodelist=SCISERVER01
 #SBATCH --gres=gpu:rtx5090:1
 #SBATCH --cpus-per-task=16
 #SBATCH --mem=64G
 #SBATCH --time=23:30:00
-#SBATCH --output=host-v7-%j.out
+#SBATCH --output=host-v7o-%j.out
 
 set -euo pipefail
 
-echo "=== HoST v7 (OmniHost) Slurm Job ${SLURM_JOB_ID} on $(hostname) ==="
+echo "=== HoST v7o (OmniHost) Slurm Job ${SLURM_JOB_ID} on $(hostname) ==="
 date -u
 nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv
 
-BASE="${HOME}/host_v7"
+BASE="${HOME}/host_v7o"
 REPO="${BASE}/repo"
-OUT_NVME="${BASE}/checkpoints/v7_omnihost"
-OUT_NFS="/mnt/cluster-nfs/resultados/${USER}/host_v7/${SLURM_JOB_ID}"
+OUT_NVME="${BASE}/checkpoints/v7o_omnihost"
+OUT_NFS="/mnt/cluster-nfs/resultados/${USER}/host_v7o/${SLURM_JOB_ID}"
 CONTAINER="/mnt/cluster-slurm/images/pytorch25-cuda128.sif"
+SHM_DIR="/tmp/shm_host_v7o_${SLURM_JOB_ID}"
 
-mkdir -p "${OUT_NVME}" "${OUT_NFS}"
+mkdir -p "${OUT_NVME}" "${OUT_NFS}" "${SHM_DIR}"
 
-sync_artifacts() {
+cleanup_and_sync() {
     echo "Syncing lightweight checkpoints & reports to ${OUT_NFS}..."
     for f in calibrated.pt calibrated_last.pt best.pt complete.json config.json; do
         if [[ -f "${OUT_NVME}/${f}" ]]; then
@@ -30,12 +31,14 @@ sync_artifacts() {
         fi
     done
     cp -f "${OUT_NVME}"/dev-*.json "${OUT_NFS}/" 2>/dev/null || true
+    rm -rf "${SHM_DIR}" || true
 }
-trap sync_artifacts EXIT
+trap cleanup_and_sync EXIT
 
 apptainer exec --nv \
     -B "${HOME}:${HOME}" \
     -B "/mnt/cluster-nfs:/mnt/cluster-nfs" \
+    -B "${SHM_DIR}:/dev/shm" \
     "${CONTAINER}" \
     bash -lc "
         set -euo pipefail
@@ -44,13 +47,14 @@ apptainer exec --nv \
         export HF_HOME='${BASE}/hf_cache'
         export HF_HUB_CACHE='${BASE}/hf_cache'
         export HF_HUB_OFFLINE=1
+        export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
         export OMP_NUM_THREADS=1
         export OPENBLAS_NUM_THREADS=1
         export MKL_NUM_THREADS=1
-        python3 -u scripts/train_v7.py \
+        python3 -u scripts/train_v7o.py \
             --out '${OUT_NVME}' \
             --data-root '${BASE}/data/v5' \
-            --ext-root '${BASE}/data/v7_ext' \
+            --ext-root '${BASE}/data/v7o_ext' \
             --lav-root '${BASE}/data/lavdf' \
             --lav-meta '${BASE}/data/lavdf/metadata.min.json' \
             --ffpp-root '${BASE}/data/ffpp' \
@@ -78,5 +82,5 @@ apptainer exec --nv \
             --seed 17
     "
 
-echo "=== Completed HoST v7 Job ${SLURM_JOB_ID} ==="
+echo "=== Completed HoST v7o Job ${SLURM_JOB_ID} ==="
 date -u

@@ -1,4 +1,4 @@
-"""HoST v7 (OmniHost) visual-only data pipeline:
+"""HoST v7o (OmniHost) visual-only data pipeline:
 - Zero face-detector lock-in: native 12 Hz (48 frames / 4.0 s) aspect-preserving Global view
   plus motion-guided 1:1 Native Resolution tiles (zero downscaling on HD footage).
 - Visually-audited multi-corpus manifests combining:
@@ -29,7 +29,7 @@ import pyarrow.parquet as pq
 cv2.setNumThreads(1)
 
 ROOT = Path("data/v5")
-EXT_ROOT = Path("data/v7_ext")
+EXT_ROOT = Path("data/v7o_ext")
 
 FPS = 12
 T_FRAMES = 48         # 4.0 s at 12 Hz (83.3 ms / bin)
@@ -57,8 +57,11 @@ CORPUS_IDS = {
 }
 
 
+_SPLIT_SALT = "v7/"  # Frozen split salt for seed-17 manifest & ANAKIN holdout compatibility
+
+
 def bucket(s: str) -> int:
-    return int(hashlib.sha256(("v7/" + s).encode()).hexdigest(), 16) % 100
+    return int(hashlib.sha256((_SPLIT_SALT + s).encode()).hexdigest(), 16) % 100
 
 
 @dataclass(frozen=True)
@@ -287,7 +290,7 @@ def manifests(
     ext_root=EXT_ROOT,
     max_border_mae=MAX_BORDER_MAE,
 ):
-    """Build strictly source-disjoint v7 manifests (zero TalkLip fakes, zero MOZAIC fakes)."""
+    """Build strictly source-disjoint v7o manifests (zero TalkLip fakes, zero MOZAIC fakes)."""
     data_root = Path(data_root)
     ext_root = Path(ext_root) if ext_root else None
     split = {k: defaultdict(list) for k in ("train", "dev", "cal", "holdout")}
@@ -349,11 +352,11 @@ def manifests(
 
     req = ("ffpp", "inswapper", "liveportrait", "lavdf_vis")
     if any(not split["train"][m] for m in req):
-        raise ValueError(f"Missing required v7 training cohort among {req}")
+        raise ValueError(f"Missing required v7o training cohort among {req}")
 
     for part, sets in split.items():
         if sets:
-            print(f"[v7 manifests] {part}:", {m: len(gs) for m, gs in sorted(sets.items())}, flush=True)
+            print(f"[v7o manifests] {part}:", {m: len(gs) for m, gs in sorted(sets.items())}, flush=True)
     return split
 
 
@@ -899,3 +902,67 @@ def windows(path: str, max_dur: float | None = None) -> list[float]:
         dur = min(dur, float(max_dur))
     end = max(0.0, dur - CLIP_DUR)
     return [*np.arange(0.0, end, 2.0).tolist(), end]
+
+
+def sample_inference_windows(path: str, win_starts: list[float]):
+    """Decode a video once and build (start, view_dict) pairs for all 4 s windows."""
+    if len(win_starts) > 30:
+        out = []
+        for st in win_starts:
+            for v in sample_inference_views(path, st):
+                out.append((st, v))
+        return out
+
+    max_end = max(win_starts) + CLIP_DUR + 0.30
+    raw_frames, timestamps = [], []
+    with av.open(path) as c:
+        v = c.streams.video[0]
+        v.thread_count = 1
+        nw = v.codec_context.width or 256
+        nh = v.codec_context.height or 256
+        dw, dh = _aspect_dims(nw, nh, MAX_DECODE_SIDE)
+        need_resize = (dw != nw or dh != nh)
+        origin = float((v.start_time or 0) * v.time_base)
+        for f in c.decode(v):
+            if f.time is None:
+                continue
+            t = f.time - origin
+            if t > max_end:
+                break
+            if t >= -0.10 and (not timestamps or t - timestamps[-1] > 0.032):
+                arr = (
+                    f.reformat(width=dw, height=dh, format="rgb24").to_ndarray()
+                    if need_resize
+                    else f.to_ndarray(format="rgb24")
+                )
+                raw_frames.append(arr)
+                timestamps.append(t)
+    if not raw_frames:
+        raise ValueError(f"No frames decoded from {path}")
+
+    ts_all = np.asarray(timestamps, dtype=np.float64)
+    hw = raw_frames[0].shape[:2]
+    is_hd = max(hw) > NATIVE_TILE_THRESHOLD
+    view_meta = View(path, -1)
+    grid_base = (np.arange(T_FRAMES, dtype=np.float64) + 0.5) / FPS
+
+    out = []
+    for st in win_starts:
+        ts_rel = ts_all - st
+        sel = np.flatnonzero((ts_rel >= -0.10) & (ts_rel < CLIP_DUR + 0.10))
+        if len(sel) == 0:
+            nearest = int(np.argmin(np.abs(ts_rel)))
+            sel = np.array([nearest], dtype=np.int64)
+        sub_ts = ts_rel[sel]
+        local_idx = np.abs(sub_ts[:, None] - grid_base).argmin(axis=0)
+        index = sel[local_idx]
+        in_span = (grid_base >= sub_ts[0] - 0.045) & (grid_base <= min(sub_ts[-1] + 0.045, CLIP_DUR + 0.02))
+        valid_t = in_span & (np.abs(sub_ts[local_idx] - grid_base) <= 0.11)
+
+        g_frames, g_vsp, g_box, _ = render_global_view(raw_frames, index, valid_t, hw)
+        out.append((st, _pack_sample(view_meta, g_frames, valid_t, g_vsp, g_box, False, st)))
+        if is_hd:
+            box = compute_motion_native_box(raw_frames, index, valid_t, hw)
+            n_frames, n_vsp, n_box, _ = render_native_tile(raw_frames, index, valid_t, hw, box)
+            out.append((st, _pack_sample(view_meta, n_frames, valid_t, n_vsp, n_box, True, st)))
+    return out
