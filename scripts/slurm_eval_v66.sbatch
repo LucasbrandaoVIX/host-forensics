@@ -73,28 +73,23 @@ apptainer exec --nv \
             --out '${OUT_NVME}/v6.6.json'
 
         echo '--- 3. Check if calibrated_last.pt differs from calibrated.pt ---'
-        python3 -u -c \"
-import json, pathlib, subprocess, sys
-c = json.loads(pathlib.Path('${CKPT_DIR}/complete.json').read_text())
-if int(c.get('selected', -1)) != int(c.get('steps', -1)):
-    print(f'Evaluating calibrated_last.pt (step={c[\"steps\"]} != best={c[\"selected\"]})...', flush=True)
-    out_last = pathlib.Path('${OUT_NVME}/v6.6-last.json')
-    out_last.unlink(missing_ok=True)
-    subprocess.run([
-        sys.executable, '-u', 'scripts/eval_hostbench_parallel.py',
-        '--config', '${HB}/benchmark_v1_sciserver01.json',
-        '--lock', '${HB}/full.json',
-        '--checkpoint', '${CKPT_DIR}/calibrated_last.pt',
-        '--name', 'v6.6-last',
-        '--exposure', 'Visual-only HoST v6.6 (last step 5000) trained strictly on FF++ c23 (<720 train, 720..799 dev, 800..859 cal)',
-        '--cache', '${CACHE_NVME}',
-        '--workers', '6',
-        '--skip-verify',
-        '--out', str(out_last),
-    ], check=True)
-else:
-    print('calibrated_last.pt == calibrated.pt (same step); skipping duplicate eval.', flush=True)
-\"
+        STEP_DIFF=\$(python3 -c 'import json, sys; c = json.load(open(sys.argv[1])); print(int(c.get(\"selected\", -1)) != int(c.get(\"steps\", -1)))' '${CKPT_DIR}/complete.json')
+        if [[ \"\${STEP_DIFF}\" == 'True' ]]; then
+            echo 'Evaluating calibrated_last.pt (last step differs from best)...'
+            rm -f '${OUT_NVME}/v6.6-last.json'
+            python3 -u scripts/eval_hostbench_parallel.py \
+                --config '${HB}/benchmark_v1_sciserver01.json' \
+                --lock '${HB}/full.json' \
+                --checkpoint '${CKPT_DIR}/calibrated_last.pt' \
+                --name v6.6-last \
+                --exposure 'Visual-only HoST v6.6 (last step 5000) trained strictly on FF++ c23 (<720 train, 720..799 dev, 800..859 cal)' \
+                --cache '${CACHE_NVME}' \
+                --workers 6 \
+                --skip-verify \
+                --out '${OUT_NVME}/v6.6-last.json'
+        else
+            echo 'calibrated_last.pt == calibrated.pt (same step); skipping duplicate eval.'
+        fi
     "
 
 echo "=== Completed HoST v6.6 Eval Job ${SLURM_JOB_ID} ==="

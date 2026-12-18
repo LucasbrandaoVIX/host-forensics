@@ -28,11 +28,13 @@
     "v5.2": "v5_2/flagship/calibrated.pt",
     "v6": "v6/flagship/calibrated.pt",
     "v6.5": "v6_5/flagship/calibrated.pt",
+    "v6.6": "v6_6/flagship/calibrated.pt",
     "v7o": "v7o/omnihost_v7o_seed17_slurm1194/calibrated.pt"
   },
   "aliases": {"v5.1-best-calnorm": "v5.1", "v5.1-last-calnorm": "v5.1-last"},
   "groups": [
     ["v7o"],
+    ["v6.6"],
     ["v6.5"],
     ["v6"],
     ["v4-dino"],
@@ -62,6 +64,7 @@
   ],
   "comparisons": [
     ["v6.5", "v7o"], ["v6", "v7o"],
+    ["v6.5", "v6.6"], ["v6", "v6.6"],
     ["v6", "v6.5"], ["v5.1-last", "v6.5"], ["v4-dino", "v6.5"], ["v3-dino", "v6.5"],
     ["v5.1-last", "v6"], ["v4-dino", "v6"], ["v3-dino", "v6"], ["v5.2", "v6"],
     ["v5.1", "v5.2"], ["v5.1-last", "v5.2"], ["v5.1", "v5.1-last"],
@@ -106,6 +109,11 @@
       "panels": ["ffpp_c23", "lavdf"],
       "generators": ["Deepfakes", "Face2Face", "FaceSwap", "NeuralTextures", "InSwapper", "LivePortrait", "TalkLip", "TalkLip-p1", "TalkLip-p2", "TalkLip-p3"]
     },
+    "v66_ffpp": {
+      "label": "Visual-only v6.6 (step 4500): Strictly FF++ c23 (<720 train, 720..799 dev, 800..859 cal), all-24-block LN-only DINOv3-L/16, HypersphericalGlobalHead + CosineSTHostSHDC + CosineFastForensics, Open-GOP-safe single-pass decode, native FF++ temporal splicing + MultiFamilyVisualSBV66",
+      "panels": ["ffpp_c23"],
+      "generators": ["Deepfakes", "Face2Face", "FaceSwap", "NeuralTextures"]
+    },
     "v7o_visual": {
       "label": "Visual-only OmniHost v7o (step 5500): Single-backbone DINOv3-L/16 (GenD LN + Effort Orthogonal QKV-LoRA), face-detector-free Global + motion-guided 1:1 native tile, ActionFormer pyramid + SpatialMaskDecoder, FF++ c23 (<720), LAV-DF visual, MAVOS-DD (LivePortrait, InSwapper), ANAKIN (80% URL-disjoint), HDTF/VFHQ reals, Omni-SBV (zero TalkLip/MOZAIC fakes)",
       "panels": ["ffpp_c23", "lavdf"],
@@ -141,6 +149,7 @@
     "v5.2": "v5_multi",
     "v6": "v6_visual",
     "v6.5": "v65_visual",
+    "v6.6": "v66_ffpp",
     "v7o": "v7o_visual"
   }
 }
