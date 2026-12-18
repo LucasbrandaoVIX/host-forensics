@@ -374,6 +374,124 @@ class V66(Detector):
         )
 
 
+class V7o(Detector):
+    audio = False
+
+    def __init__(self, saved, device):
+        from host_forensics.models.v7o import VISUAL_ENCODERS, OmniHostV7o
+        cfg = saved["config"]
+        if not str(cfg.get("version", "")).startswith("7o") or cfg.get("encoders") != VISUAL_ENCODERS:
+            raise ValueError("This adapter requires HoST v7o (OmniHost) with its pinned visual encoder.")
+        self.step = saved["step"]
+        self.policy = saved["calibration"]
+        self.length_gamma = float(self.policy.get("length_gamma", 0.0))
+        self.device = device
+        self.model = OmniHostV7o(
+            width=cfg.get("width", 256),
+            img_size=cfg.get("img_size", 320),
+            vision_chunk=max(96, int(cfg.get("vision_chunk", 48))),
+            lora_rank=cfg.get("lora_rank", 8),
+            lora_start_block=cfg.get("lora_start_block", 4),
+            principal_rank=cfg.get("principal_rank", 256),
+            tune_layernorm=cfg.get("tune_layernorm", True),
+            grad_checkpoint=False,
+        )
+        self.model.load_trainable_state_dict(saved["model"])
+        self.model.to(device).eval()
+
+    @torch.inference_mode()
+    def score(self, path, length, mode):
+        from host_forensics.data.v7o import sample_inference_windows
+        from host_forensics.models.v7o import extract_spatial_regions, soft_nms_1d
+
+        win_starts = starts(length)
+        pairs = sample_inference_windows(str(path), win_starts)
+        scores = [None, None]
+        events = [[], []]
+        spatial_regions = []
+
+        use_bf16 = (self.device.type == "cuda")
+        bs = 8
+        for lo in range(0, len(pairs), bs):
+            chunk = pairs[lo:lo + bs]
+            views = [v for _, v in chunk]
+            batch = {k: torch.as_tensor(np.stack([v[k] for v in views])).to(self.device, non_blocking=True) for k in views[0]}
+            with torch.autocast("cuda", enabled=use_bf16, dtype=torch.bfloat16):
+                out = self.model(batch)
+            scores_np = out["score"].float().cpu().numpy()
+            hv_np = out["has_valid"].cpu().numpy()
+            logits_np = out["pyr_logits"].float().cpu().numpy()
+            bounds_np = out["pyr_bounds"].float().cpu().numpy()
+            valid_np = out["pyr_valid"].cpu().numpy()
+            centers_np = out["pyr_centers"].float().cpu().numpy()
+            masks_np = out["mask_logits"].float().cpu().numpy()
+
+            for vi, (st, view) in enumerate(chunk):
+                if not bool(hv_np[vi]):
+                    continue
+                sc = float(scores_np[vi])
+                if not math.isfinite(sc):
+                    raise ValueError(f"Invalid window score at {st}")
+                scores[0] = sc if scores[0] is None else max(scores[0], sc)
+                lg = logits_np[vi]
+                vl = valid_np[vi]
+                offs = bounds_np[vi]
+                for ai in np.argsort(-lg)[:16]:
+                    if not vl[ai]:
+                        continue
+                    t = st + float(centers_np[ai])
+                    if t >= length:
+                        continue
+                    dlo, dhi = offs[ai].tolist()
+                    a, b = max(st, t - dlo), min(st + 4.0, length, t + dhi)
+                    if b > a:
+                        events[0].append((float(lg[ai]), a, b, t))
+                spatial_regions.extend(
+                    extract_spatial_regions(
+                        masks_np[vi], view["valid_t"], view["valid_sp"], view["crop_box"], st, prob_thresh=0.50
+                    )
+                )
+
+        if scores[0] is None:
+            raise ValueError(f"Missing required visual track in {path}")
+        if self.length_gamma > 0.0:
+            scores[0] = float(scores[0]) - self.length_gamma * math.log(max(1, len(win_starts)))
+        spatial_regions = sorted(spatial_regions, key=lambda r: -r["peak_prob"])[:8]
+        return dict(
+            scores=scores,
+            proposals=[soft_nms_1d(events[0], limit=5), []],
+            windows=len(win_starts),
+            mouth_tracking_coverage=None,
+            spatial_regions=spatial_regions,
+        )
+
+    def predict(self, path, mode="auto", policies=None):
+        from host_forensics.data.v7o import duration
+        length = duration(str(path))
+        raw = self.score(path, round(length, 6), mode)
+        choice = decide(raw["scores"], policies["visual"] if policies else self.policy)
+        flag = choice["flags"][0]
+        tracks = dict(
+            visual=dict(
+                flagged=flag,
+                standardized_score=choice["z"][0],
+                margin=choice["track_margins"][0],
+                evidence_seconds=raw["proposals"][0] if flag else [],
+                flagged_regions=raw["spatial_regions"] if flag else [],
+            ),
+            audio=None,
+        )
+        return dict(
+            duration_seconds=length,
+            flagged=choice["flagged"],
+            margin_threshold=choice["threshold"],
+            joint_margin=choice["joint"],
+            tracks=tracks,
+            mouth_tracking_coverage=None,
+            checkpoint_step=self.step,
+        )
+
+
 def load_model(path, device):
     with torch.serialization.safe_globals([c for c in vars(config).values() if is_dataclass(c)]):
         saved = torch.load(path, map_location="cpu", weights_only=True)
@@ -381,7 +499,9 @@ def load_model(path, device):
         cls = Legacy
     else:
         ver = str(saved["config"].get("version", ""))
-        if ver.startswith("6.6"):
+        if ver.startswith("7o"):
+            cls = V7o
+        elif ver.startswith("6.6"):
             cls = V66
         elif ver.startswith("6.5"):
             cls = V65
