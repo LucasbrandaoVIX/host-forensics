@@ -1,5 +1,6 @@
 """Generate a structured HoSTBench core comparison report for external SOTA baselines."""
 import argparse
+import json
 from pathlib import Path
 
 import numpy as np
@@ -8,7 +9,7 @@ from host_forensics.benchmark.external import EXTERNAL_REGISTRY
 from host_forensics.benchmark.history import audit_pair
 from host_forensics.benchmark.report import summarize
 from host_forensics.benchmark.scope import CORE_SCOPE, load_catalog
-from host_forensics.benchmark.suite import read, save
+from host_forensics.benchmark.suite import read
 
 
 def main(argv=None):
@@ -48,7 +49,11 @@ def main(argv=None):
 
     report = dict(suite=lock["digest"], profile=lock["profile"], scope=CORE_SCOPE,
                   models=models, comparisons=pairs)
-    save(args.out_json, report)
+    out_json = Path(args.out_json)
+    out_json.parent.mkdir(parents=True, exist_ok=True)
+    tmp_json = out_json.with_suffix(".json.writing")
+    tmp_json.write_text(json.dumps(report, allow_nan=False, indent=2) + "\n")
+    tmp_json.replace(out_json)
 
     def row_key(name):
         v = models[name]["results"]["common"]["visual"]

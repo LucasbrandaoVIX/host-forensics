@@ -584,6 +584,18 @@ def _purge_modules(prefixes: tuple[str, ...]):
             del sys.modules[k]
 
 
+def _ensure_pkg_resources_packaging():
+    try:
+        import packaging
+        import packaging.version
+        import pkg_resources
+
+        if not hasattr(pkg_resources, "packaging"):
+            pkg_resources.packaging = packaging
+    except Exception:
+        pass
+
+
 class ForensicsAdapterBaseline(ExternalDetector):
     """CVPR 2025 ForensicsAdapter (CLIP ViT-L/14 + blending-aware ViT-Tiny adapter)."""
 
@@ -592,6 +604,7 @@ class ForensicsAdapterBaseline(ExternalDetector):
         self.spec = spec
         self.device = device
         self.batch_size = batch_size
+        _ensure_pkg_resources_packaging()
         fa_root = (repos_root / "ForensicsAdapter").resolve()
         _purge_modules(("model",))
         sys.path.insert(0, str(fa_root))
@@ -644,8 +657,12 @@ class VLAForgeBaseline(ExternalDetector):
         self.spec = spec
         self.device = device
         self.batch_size = batch_size
+        _ensure_pkg_resources_packaging()
         for mod in ("matplotlib", "matplotlib.pyplot"):
-            sys.modules.setdefault(mod, types.ModuleType(mod))
+            if mod not in sys.modules:
+                m = types.ModuleType(mod)
+                m.__spec__ = importlib.machinery.ModuleSpec(mod, None)
+                sys.modules[mod] = m
         vf_root = (repos_root / "VLAForge").resolve()
         _purge_modules(("model", "open_clip"))
         sys.path.insert(0, str(vf_root))
@@ -788,9 +805,11 @@ class M2F2DetBaseline(ExternalDetector):
                 sys.modules.pop(k, None)
 
         torch.manual_seed(0)
+        clip336_dir = weights_root / "clip_vit_l14_336_safetensors"
+        clip336_id = str(clip336_dir) if clip336_dir.is_dir() else "openai/clip-vit-large-patch14-336"
         self.model = M2F2Det(
-            clip_text_encoder_name="openai/clip-vit-large-patch14-336",
-            clip_vision_encoder_name="openai/clip-vit-large-patch14-336",
+            clip_text_encoder_name=clip336_id,
+            clip_vision_encoder_name=clip336_id,
             deepfake_encoder_name="efficientnet_b4",
             hidden_size=1792,
         )
@@ -1034,8 +1053,15 @@ def run_external_group(
     existing_exports: dict[str, dict] | None = None,
 ) -> list[dict]:
     """Score one or more external visual-only baselines in lockstep on a frozen lock."""
-    check(lock, cfg)
+    check(lock, cfg, verify_media=False)
     locations = roots(cfg)
+    checked_sha: dict[str, str] = {}
+    for r, _ in requests(lock, False):
+        p = str(media(r, locations))
+        if p not in checked_sha:
+            checked_sha[p] = sha(p)
+        if checked_sha[p] != r["sha256"]:
+            raise ValueError(f"Media changed: {r['panel']}/{r['file']}")
     code = source_hash()
     environment = dict(
         torch=str(torch.__version__),

@@ -29,19 +29,26 @@ apptainer exec --nv \
     bash -lc "
         set -euo pipefail
         if [ ! -f '${BASE}/pydeps/.ready' ]; then
-            pip install --no-cache-dir --upgrade --target '${BASE}/pydeps' \
+            rm -rf '${BASE}/pydeps' && mkdir -p '${BASE}/pydeps'
+            PIP_CONFIG_FILE=/dev/null pip install --no-cache-dir --no-deps \
+                --index-url https://pypi.org/simple \
+                --target '${BASE}/pydeps' \
                 'av' \
                 'opencv-python-headless==4.10.0.84' \
                 'transformers==4.57.6' \
+                'huggingface-hub==0.34.4' \
+                'tokenizers==0.22.2' \
                 'timm==1.0.15' \
                 'ftfy' \
+                'wcwidth' \
                 'fvcore' \
                 'iopath' \
-                'parameterized'
-            pip install --no-cache-dir --no-deps --target '${BASE}/pydeps' pytorchvideo
-            rm -rf '${BASE}/pydeps'/torch* '${BASE}/pydeps'/numpy* '${BASE}/pydeps'/nvidia* \
-                   '${BASE}/pydeps'/triton* '${BASE}/pydeps'/sympy* '${BASE}/pydeps'/scipy* \
-                   '${BASE}/pydeps'/PIL* '${BASE}/pydeps'/Pillow*
+                'portalocker' \
+                'tabulate' \
+                'termcolor' \
+                'yacs' \
+                'parameterized' \
+                'pytorchvideo'
             touch '${BASE}/pydeps/.ready'
         fi
 
