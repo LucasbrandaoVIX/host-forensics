@@ -307,6 +307,73 @@ class V65(Detector):
         return values, events, (int(item["visible"].sum()), int(item["valid"].sum()))
 
 
+class V66(Detector):
+    audio = False
+
+    def __init__(self, saved, device):
+        from host_forensics.models.v66 import VISUAL_ENCODERS, HoSTV66
+        cfg = saved["config"]
+        if not str(cfg.get("version", "")).startswith("6.6") or cfg.get("encoders") != VISUAL_ENCODERS:
+            raise ValueError("This adapter requires HoST v6.6 with its pinned visual encoder.")
+        self.step = saved["step"]
+        self.policy = saved["calibration"]
+        self.length_gamma = float(self.policy.get("length_gamma", 0.0))
+        self.device = device
+        self.model = HoSTV66(
+            width=cfg["width"],
+            fast=not cfg.get("no_mouth", False),
+            ctx_size=cfg.get("ctx_size", 320),
+            vision_chunk=cfg.get("vision_chunk", 32),
+            tune_ln=not cfg.get("freeze_ln", False),
+            grad_checkpointing=False,
+            dino_drop_prob=0.0,
+            sem_drop_prob=0.0,
+            fuse_tau=float(cfg.get("fuse_tau", 1.5)),
+        )
+        self.model.load_trainable_state_dict(saved["model"])
+        self.model.to(device).eval()
+        torch.backends.mha.set_fastpath_enabled(False)
+
+    @torch.inference_mode()
+    def score(self, path, length, mode):
+        from host_forensics.data.v66 import decode_recording_windows_v66
+        win_starts = starts(length)
+        decoded = decode_recording_windows_v66(str(path), length, window_starts=win_starts)
+        scores = [None, None]
+        events = [[], []]
+        covered = valid_tot = 0
+        for start, item in decoded:
+            batch = {k: torch.as_tensor(v).unsqueeze(0).to(self.device) for k, v in item.items()}
+            out = self.model(batch)
+            if bool(out["has_valid"][0, 0].item()):
+                s = float(out["score"][0, 0].item())
+                if not math.isfinite(s):
+                    raise ValueError(f"Invalid window score at {start}")
+                scores[0] = s if scores[0] is None else max(scores[0], s)
+                logits = out["logits"][0, 0].float().cpu().numpy()
+                valid = out["valid"][0, 0].cpu().numpy()
+                offsets = out["bounds"][0, 0].float().cpu().numpy()
+                for i in np.argsort(-logits)[:12]:
+                    t = start + (int(i) + 0.5) / 20.0
+                    if valid[i] and t < length:
+                        lo, hi = offsets[i].tolist()
+                        a, b = max(start, t - lo), min(start + 4.0, length, t + hi)
+                        if b > a:
+                            events[0].append((float(logits[i]), a, b, t))
+            covered += int(item["visible"].sum())
+            valid_tot += int(item["valid"].sum())
+        if scores[0] is None:
+            raise ValueError(f"Missing required visual track in {path}")
+        if self.length_gamma > 0.0:
+            scores[0] = float(scores[0]) - self.length_gamma * math.log(max(1, len(win_starts)))
+        return dict(
+            scores=scores,
+            proposals=[suppress(p) for p in events],
+            windows=len(win_starts),
+            mouth_tracking_coverage=covered / valid_tot if valid_tot else None,
+        )
+
+
 def load_model(path, device):
     with torch.serialization.safe_globals([c for c in vars(config).values() if is_dataclass(c)]):
         saved = torch.load(path, map_location="cpu", weights_only=True)
@@ -314,7 +381,9 @@ def load_model(path, device):
         cls = Legacy
     else:
         ver = str(saved["config"].get("version", ""))
-        if ver.startswith("6.5"):
+        if ver.startswith("6.6"):
+            cls = V66
+        elif ver.startswith("6.5"):
             cls = V65
         elif ver.startswith("6."):
             cls = V6
