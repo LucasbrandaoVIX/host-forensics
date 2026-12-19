@@ -10,8 +10,8 @@
 set -euo pipefail
 
 MODELS="${MODELS:?Set MODELS env var (space-separated external model names)}"
-BASE="${HOME}/ext_eval"
-NFS_OUT="/mnt/cluster-nfs/resultados/${USER}/ext_sota_eval"
+BASE="${BASE_DIR:-${HOME}/ext_eval}"
+NFS_OUT="${NFS_OUT_DIR:-/mnt/cluster-nfs/resultados/${USER}/ext_sota_eval}"
 CONTAINER="/mnt/cluster-slurm/images/pytorch25-cuda128.sif"
 
 echo "=== HoSTBench External SOTA Eval (Job ${SLURM_JOB_ID}) on $(hostname) ==="
@@ -28,7 +28,7 @@ apptainer exec --nv \
     "${CONTAINER}" \
     bash -lc "
         set -euo pipefail
-        if [ ! -f '${BASE}/pydeps/.ready' ]; then
+        if [ ! -f '${BASE}/pydeps/.ready_w2' ]; then
             rm -rf '${BASE}/pydeps' && mkdir -p '${BASE}/pydeps'
             PIP_CONFIG_FILE=/dev/null pip install --no-cache-dir --no-deps \
                 --index-url https://pypi.org/simple \
@@ -39,6 +39,7 @@ apptainer exec --nv \
                 'huggingface-hub==0.34.4' \
                 'tokenizers==0.22.2' \
                 'timm==1.0.15' \
+                'efficientnet_pytorch' \
                 'ftfy' \
                 'wcwidth' \
                 'fvcore' \
@@ -49,7 +50,7 @@ apptainer exec --nv \
                 'yacs' \
                 'parameterized' \
                 'pytorchvideo'
-            touch '${BASE}/pydeps/.ready'
+            touch '${BASE}/pydeps/.ready_w2'
         fi
 
         cd '${BASE}/repo'

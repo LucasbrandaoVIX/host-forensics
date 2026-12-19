@@ -53,6 +53,10 @@ IMAGENET_MEAN = (0.485, 0.456, 0.406)
 IMAGENET_STD = (0.229, 0.224, 0.225)
 HALF_MEAN = (0.5, 0.5, 0.5)
 HALF_STD = (0.5, 0.5, 0.5)
+ZERO_MEAN = (0.0, 0.0, 0.0)
+UNIT_STD = (1.0, 1.0, 1.0)
+FSFM_MEAN = (0.5482207536697388, 0.42340534925460815, 0.3654651641845703)
+FSFM_STD = (0.2789176106452942, 0.2438540756702423, 0.23493893444538116)
 
 
 @dataclass(frozen=True)
@@ -191,6 +195,139 @@ EXTERNAL_REGISTRY: dict[str, ExternalSpec] = {
         checkpoint_relpath="commfor/model.safetensors",
         needs=("face4hz",),
     ),
+    "fsvfm-vitl": ExternalSpec(
+        name="fsvfm-vitl",
+        family="Face Foundation SSL",
+        year=2025,
+        venue="CVPR 2025",
+        backbone="ViT-L/16",
+        level="frame->4s",
+        exposure="Off-the-shelf FS-VFM ViT-L/16 (VF2 600e SSL) fine-tuned on FF++ c23 (Wolowolo/fsfm-3c)",
+        training_profile="ffpp_visual",
+        checkpoint_relpath="wave2/fsfm/finetuned_models/FS-VFM_extensions/cross_dataset_DFD_and_DiFF/ViT-L_VF2_600e/FT_on_FF++_DF_c23_32frames/checkpoint-min_val_loss.pth",
+        needs=("face4hz",),
+    ),
+    "fsfm-vitb": ExternalSpec(
+        name="fsfm-vitb",
+        family="Face Foundation SSL",
+        year=2025,
+        venue="CVPR 2025",
+        backbone="ViT-B/16",
+        level="frame->4s",
+        exposure="Off-the-shelf FSFM-3C ViT-B/16 fine-tuned on FF++ c23 (Wolowolo/fsfm-3c)",
+        training_profile="ffpp_visual",
+        checkpoint_relpath="wave2/fsfm/finetuned_models/FF++_DF_c23_32frames/correct_version/checkpoint-min_val_loss.pth",
+        needs=("face4hz",),
+    ),
+    "prodet": ExternalSpec(
+        name="prodet",
+        family="Pseudo-Fake Blending",
+        year=2024,
+        venue="NeurIPS 2024",
+        backbone="EffNet-B4+FeatAttn",
+        level="frame->4s",
+        exposure="Off-the-shelf ProDet pretrained on FF++ c23 + pseudo-blends (beautyremain/ProDet)",
+        training_profile="ffpp_visual",
+        checkpoint_relpath="wave2/prodet/ProDet_best.pth",
+        needs=("face4hz",),
+    ),
+    "laa-net": ExternalSpec(
+        name="laa-net",
+        family="Localized Artifact Attn",
+        year=2024,
+        venue="CVPR 2024",
+        backbone="PoseEffNet-B4+E-FPN",
+        level="frame->4s",
+        exposure="Off-the-shelf LAA-Net (SBI) trained strictly on FF++ real faces via self-blending (10Ring/LAA-Net)",
+        training_profile="ffpp_real_sbi",
+        checkpoint_relpath="wave2/laanet/PoseEfficientNet_EFN_hm10_EFPN_NoBasedCLS_Focal_C3_256Cst100_8SBI_SAM(Adam)_ADV_Era1_OutSigmoid_1e7_boost500_UnFZ_model_best.pth",
+        needs=("face4hz",),
+    ),
+    "sbi": ExternalSpec(
+        name="sbi",
+        family="Self-Blended Real-Only",
+        year=2022,
+        venue="CVPR 2022",
+        backbone="EffNet-B4",
+        level="frame->4s",
+        exposure="Off-the-shelf SBI trained strictly on FF++ c23 real faces via self-blending (mapooon/SelfBlendedImages)",
+        training_profile="ffpp_real_sbi",
+        checkpoint_relpath="wave2/sbi/FFc23.tar",
+        needs=("face4hz",),
+    ),
+    "m2tr": ExternalSpec(
+        name="m2tr",
+        family="Multi-Modal Spatial-Freq",
+        year=2022,
+        venue="ICMR 2022",
+        backbone="EffNet-B4+M2TR",
+        level="frame->4s",
+        exposure="Off-the-shelf M2TR pretrained on FF++ c23 (ADPer/verity-weights)",
+        training_profile="ffpp_visual",
+        checkpoint_relpath="verity/m2tr/m2tr_ff_c23.pth",
+        needs=("face4hz",),
+    ),
+    "recce": ExternalSpec(
+        name="recce",
+        family="Reconstruction-Guided",
+        year=2022,
+        venue="CVPR 2022",
+        backbone="Xception+Recons",
+        level="frame->4s",
+        exposure="Off-the-shelf RECCE (DeepfakeBench) pretrained on FF++ c23",
+        training_profile="ffpp_visual",
+        checkpoint_relpath="verity/deepfakebench/recce_best.pth",
+        needs=("face4hz",),
+    ),
+    "srm": ExternalSpec(
+        name="srm",
+        family="High-Freq Noise Residual",
+        year=2021,
+        venue="CVPR 2021",
+        backbone="Dual-Xception+SRM",
+        level="frame->4s",
+        exposure="Off-the-shelf SRM (DeepfakeBench) pretrained on FF++ c23",
+        training_profile="ffpp_visual",
+        checkpoint_relpath="verity/deepfakebench/srm_best.pth",
+        needs=("face4hz",),
+    ),
+    "spsl": ExternalSpec(
+        name="spsl",
+        family="Phase Spectrum Freq",
+        year=2021,
+        venue="CVPR 2021",
+        backbone="Xception-4ch-Phase",
+        level="frame->4s",
+        exposure="Off-the-shelf SPSL (DeepfakeBench) pretrained on FF++ c23",
+        training_profile="ffpp_visual",
+        checkpoint_relpath="verity/deepfakebench/spsl_best.pth",
+        needs=("face4hz",),
+    ),
+    "xception": ExternalSpec(
+        name="xception",
+        family="Canonical CNN",
+        year=2019,
+        venue="ICCV 2019",
+        backbone="Xception",
+        level="frame->4s",
+        exposure="Off-the-shelf Xception (DeepfakeBench) pretrained on FF++ c23",
+        training_profile="ffpp_visual",
+        checkpoint_relpath="verity/deepfakebench/xception_best.pth",
+        needs=("face4hz",),
+    ),
+    "pwtf-dvd": ExternalSpec(
+        name="pwtf-dvd",
+        family="Temporal-Freq Video",
+        year=2025,
+        venue="ICCV 2025",
+        backbone="I3D-R50+APN-FFT",
+        level="video-4s",
+        exposure="Off-the-shelf PwTF-DVD pretrained on FF++ c23 (rama0126/PwTF-DVD)",
+        training_profile="ffpp_visual",
+        checkpoint_relpath="wave2/pwtf/pwtf_dvd.pth",
+        needs=("video32_224",),
+        temporal=True,
+    ),
 }
 
 
@@ -293,8 +430,9 @@ def _track_sequence(frames: list[np.ndarray], step: int = 1) -> tuple[np.ndarray
 
 def decode_recording_bundle(path: str, duration: float, needs: set[str]) -> dict:
     """Decode an entire recording ONCE and extract all needed crops for lockstep scoring."""
+    need_native = "video32_224" in needs
     need_high_hz = bool({"video20hz", "mouth20hz"} & needs)
-    min_dt = 0.045 if need_high_hz else 0.235  # ~20 Hz vs ~4 Hz
+    min_dt = 0.0 if need_native else (0.045 if need_high_hz else 0.235)  # native vs ~20 Hz vs ~4 Hz
 
     frames: list[np.ndarray] = []
     timestamps: list[float] = []
@@ -307,8 +445,8 @@ def decode_recording_bundle(path: str, duration: float, needs: set[str]) -> dict
         need_resize = (dw != nw or dh != nh)
         origin = float((v.start_time or 0) * v.time_base)
         for f in c.decode(v):
-            t = float(f.time - origin) if f.time is not None else (len(timestamps) * min_dt)
-            if timestamps and (t - timestamps[-1]) < min_dt:
+            t = float(f.time - origin) if f.time is not None else (len(timestamps) * (min_dt or 0.04))
+            if min_dt > 0.0 and timestamps and (t - timestamps[-1]) < min_dt:
                 continue
             arr = f.reformat(width=dw, height=dh, format="rgb24").to_ndarray() if need_resize else f.to_ndarray(format="rgb24")
             frames.append(arr)
@@ -317,7 +455,8 @@ def decode_recording_bundle(path: str, duration: float, needs: set[str]) -> dict
         raise ValueError(f"No frames decoded from {path}")
 
     ts = np.asarray(timestamps, dtype=np.float64)
-    track, ok = _track_sequence(frames, step=(4 if need_high_hz else 1))
+    track_step = 6 if need_native else (4 if need_high_hz else 1)
+    track, ok = _track_sequence(frames, step=track_step)
     windows = starts(duration)
 
     bundle: dict = {
@@ -376,6 +515,43 @@ def decode_recording_bundle(path: str, duration: float, needs: set[str]) -> dict
         if m_clips is not None:
             bundle["mouth20hz"] = np.stack(m_clips, axis=0)  # (W, 25, 88, 88)
 
+    if "video32_224" in needs:
+        # Slice 32 CONSECUTIVE native-fps frames with a clip-stable median bbox (critical for 1D temporal FFT).
+        pwtf_clips = []
+        n_frames = len(frames)
+        seen_starts: set[int] = set()
+        centers = []
+        for ws in windows:
+            centers.append(ws + 1.0)
+            if ws + 3.0 <= max(duration, float(ts[-1])) + 0.2:
+                centers.append(ws + 3.0)
+        for tc in centers:
+            if n_frames >= 32:
+                mid = int(np.argmin(np.abs(ts - tc)))
+                s0 = max(0, min(n_frames - 32, mid - 16))
+                if s0 in seen_starts:
+                    continue
+                seen_starts.add(s0)
+                pick = np.arange(s0, s0 + 32)
+            else:
+                if 0 in seen_starts:
+                    continue
+                seen_starts.add(0)
+                pick = np.round(np.linspace(0, n_frames - 1, 32)).astype(int)
+            cx = float(np.median(track[pick, 0]))
+            cy = float(np.median(track[pick, 1]))
+            fw = float(np.median(track[pick, 2]))
+            fh = float(np.median(track[pick, 3]))
+            clip = [
+                cv2.resize(
+                    _square_face_crop(frames[i], cx, cy, fw, fh, scale=1.3),
+                    (224, 224), interpolation=cv2.INTER_AREA,
+                )
+                for i in pick
+            ]
+            pwtf_clips.append(np.stack(clip, axis=0))
+        bundle["video32_224"] = np.stack(pwtf_clips, axis=0)  # (C, 32, 224, 224, 3)
+
     return bundle
 
 
@@ -411,6 +587,15 @@ def _crops_to_tensor(crops: list[np.ndarray], size: int, mean: tuple[float, ...]
 def _prob_to_logit(p: torch.Tensor) -> torch.Tensor:
     p = p.float().clamp(1e-6, 1.0 - 1e-6)
     return torch.log(p / (1.0 - p))
+
+
+def _pad_and_run(fn: Callable[[torch.Tensor], torch.Tensor], x: torch.Tensor, target_bs: int) -> torch.Tensor:
+    """Pad trailing batch to a fixed size so cuDNN never recompiles depthwise-conv plans per video length."""
+    n = x.shape[0]
+    if n < target_bs:
+        pad = torch.zeros((target_bs - n, *x.shape[1:]), device=x.device, dtype=x.dtype)
+        return fn(torch.cat((x, pad), dim=0))[:n]
+    return fn(x)
 
 
 class ExternalDetector:
@@ -1017,6 +1202,526 @@ class UCFBaseline(ExternalDetector):
 
 
 # ---------------------------------------------------------------------------
+# Sub-batch 4: Wave 2 SOTA baselines (FSFM/FS-VFM, SBI, ProDet, LAA-Net, M2TR,
+#              DeepfakeBench Xception/SPSL/SRM/RECCE, PwTF-DVD)
+# ---------------------------------------------------------------------------
+
+def _make_stub_module(name: str, pkg_path: Path | None = None) -> types.ModuleType:
+    mod = types.ModuleType(name)
+    mod.__spec__ = importlib.machinery.ModuleSpec(name, None, is_package=(pkg_path is not None))
+    if pkg_path is not None:
+        mod.__path__ = [str(pkg_path)]
+    return mod
+
+
+def _load_dfb_xception_module(repos_root: Path):
+    reg = _make_stub_module("metrics.registry")
+    reg.BACKBONE = type("_Reg", (), {"register_module": lambda self, *a, **k: (lambda c: c)})()
+    sys.modules.setdefault("metrics", _make_stub_module("metrics"))
+    sys.modules["metrics.registry"] = reg
+    x_path = (repos_root / "DeepfakeBench/training/networks/xception.py").resolve()
+    mod_spec = importlib.util.spec_from_file_location("dfb_xception", str(x_path))
+    mod_x = importlib.util.module_from_spec(mod_spec)
+    mod_spec.loader.exec_module(mod_x)
+    return mod_x
+
+
+def _install_dfb_detector_stubs(repos_root: Path, dfb_x):
+    """Install minimal module stubs so DeepfakeBench detectors import cleanly offline."""
+    import timm  # noqa: F401  # pre-import before adding stub modules to sys.modules
+    stubs: dict[str, types.ModuleType | None] = {}
+    for name in (
+        "detectors", "networks", "networks.xception", "loss",
+        "metrics.base_metrics_class", "torch.utils.tensorboard",
+        "sklearn", "dfb_det", "dfb_det.base_detector",
+    ):
+        stubs[name] = sys.modules.get(name)
+
+    det_mod = _make_stub_module("detectors")
+    det_mod.DETECTOR = type("_Reg", (), {"register_module": lambda self, *a, **k: (lambda c: c)})()
+    net_mod = _make_stub_module("networks")
+    net_mod.BACKBONE = {"xception": dfb_x.Xception}
+    net_mod.xception = dfb_x
+    loss_mod = _make_stub_module("loss")
+    loss_mod.LOSSFUNC = {
+        "am_softmax": lambda **k: nn.Identity(),
+        "cross_entropy": lambda **k: nn.Identity(),
+    }
+    mb_mod = _make_stub_module("metrics.base_metrics_class")
+    mb_mod.calculate_metrics_for_train = lambda *a, **k: (0.0, 0.0, 0.0, 0.0)
+    tb_mod = _make_stub_module("torch.utils.tensorboard")
+    tb_mod.SummaryWriter = object
+    sk_mod = _make_stub_module("sklearn")
+    sk_mod.metrics = _make_stub_module("sklearn.metrics")
+    pkg_det = _make_stub_module("dfb_det", (repos_root / "DeepfakeBench/training/detectors").resolve())
+    bd_mod = _make_stub_module("dfb_det.base_detector")
+    bd_mod.AbstractDetector = nn.Module
+
+    sys.modules["detectors"] = det_mod
+    sys.modules["networks"] = net_mod
+    sys.modules["networks.xception"] = dfb_x
+    sys.modules["loss"] = loss_mod
+    sys.modules["metrics.base_metrics_class"] = mb_mod
+    sys.modules["torch.utils.tensorboard"] = tb_mod
+    sys.modules["sklearn"] = sk_mod
+    sys.modules["dfb_det"] = pkg_det
+    sys.modules["dfb_det.base_detector"] = bd_mod
+    return stubs
+
+
+def _restore_sys_modules(saved: dict[str, types.ModuleType | None]) -> None:
+    for name, prev in saved.items():
+        if prev is None:
+            sys.modules.pop(name, None)
+        else:
+            sys.modules[name] = prev
+
+
+class FSFMBaseline(ExternalDetector):
+    """CVPR 2025 FSFM-3C / FS-VFM self-supervised face foundation ViT detector."""
+
+    def __init__(self, spec: ExternalSpec, weights_root: Path, repos_root: Path, device: torch.device,
+                 batch_size: int = 64):
+        import timm  # noqa: F401
+        self.spec = spec
+        self.device = device
+        self.device_type = device.type
+        self.batch_size = batch_size
+
+        vit_path = (repos_root / "FSFM/fsfm-3c/models_vit.py").resolve()
+        mod_spec = importlib.util.spec_from_file_location("fsfm_models_vit", str(vit_path))
+        mod_vit = importlib.util.module_from_spec(mod_spec)
+        mod_spec.loader.exec_module(mod_vit)
+
+        builder = mod_vit.vit_large_patch16 if "vitl" in spec.name else mod_vit.vit_base_patch16
+        self.model = builder(num_classes=2, drop_path_rate=0.0, global_pool=True)
+        sd = torch.load(weights_root / spec.checkpoint_relpath, map_location="cpu", weights_only=False)["model"]
+        self.model.load_state_dict(sd, strict=True)
+        self.model.to(device).eval()
+
+    @torch.inference_mode()
+    def score_recording(self, bundle: dict) -> float:
+        faces = bundle["face4hz"]
+        scores = []
+        for i in range(0, len(faces), self.batch_size):
+            x = _crops_to_tensor(faces[i:i + self.batch_size], 224, FSFM_MEAN, FSFM_STD, self.device)
+            with torch.amp.autocast(device_type=self.device_type, dtype=torch.bfloat16,
+                                    enabled=(self.device_type == "cuda")):
+                feat = self.model.forward_features(x)
+                logits = self.model.head(feat).float()
+            # FSFM ImageFolder uses alphabetical folder order: class 0 = fake, class 1 = real.
+            scores.append((logits[:, 0] - logits[:, 1]).cpu().numpy())
+        return _aggregate_frame_scores_over_windows(bundle["ts4"], np.concatenate(scores), bundle["windows"])
+
+
+class SBIBaseline(ExternalDetector):
+    """CVPR 2022 Self-Blended Images (EfficientNet-B4 trained on real faces only)."""
+
+    def __init__(self, spec: ExternalSpec, weights_root: Path, device: torch.device, batch_size: int = 32):
+        from efficientnet_pytorch import EfficientNet as EfnPy
+        self.spec = spec
+        self.device = device
+        self.device_type = device.type
+        self.batch_size = batch_size
+
+        self.model = EfnPy.from_name("efficientnet-b4", num_classes=2)
+        sd = torch.load(weights_root / spec.checkpoint_relpath, map_location="cpu", weights_only=False)["model"]
+        self.model.load_state_dict({k[len("net."):] if k.startswith("net.") else k: v for k, v in sd.items()}, strict=True)
+        self.model.set_swish(memory_efficient=False)
+        self.model.to(device).eval()
+
+    @torch.inference_mode()
+    def score_recording(self, bundle: dict) -> float:
+        faces = bundle["face4hz"]
+        scores = []
+        for i in range(0, len(faces), self.batch_size):
+            # Official SBI inference passes [0, 1] RGB images at 380x380 without ImageNet normalization.
+            x = _crops_to_tensor(faces[i:i + self.batch_size], 380, ZERO_MEAN, UNIT_STD, self.device)
+            with torch.amp.autocast(device_type=self.device_type, dtype=torch.bfloat16,
+                                    enabled=(self.device_type == "cuda")):
+                logits = _pad_and_run(self.model, x, self.batch_size).float()
+            scores.append((logits[:, 1] - logits[:, 0]).cpu().numpy())
+        return _aggregate_frame_scores_over_windows(bundle["ts4"], np.concatenate(scores), bundle["windows"])
+
+
+class ProDetBaseline(ExternalDetector):
+    """NeurIPS 2024 ProDet EfficientNet-B4 + FeatureAttention detector."""
+
+    def __init__(self, spec: ExternalSpec, weights_root: Path, repos_root: Path, device: torch.device,
+                 batch_size: int = 32):
+        self.spec = spec
+        self.device = device
+        self.device_type = device.type
+        self.batch_size = batch_size
+
+        saved = {"networks": sys.modules.get("networks")}
+        try:
+            eb4_path = (repos_root / "ProDet/demo/efficientnetb4.py").resolve()
+            spec_eb4 = importlib.util.spec_from_file_location("prodet_eb4", str(eb4_path))
+            mod_eb4 = importlib.util.module_from_spec(spec_eb4)
+            spec_eb4.loader.exec_module(mod_eb4)
+            orig_init = mod_eb4.EfficientNetB4.__init__
+
+            def _offline_eb4_init(inst, cfg):
+                return orig_init(inst, dict(cfg, pretrained="None"))
+
+            mod_eb4.EfficientNetB4.__init__ = _offline_eb4_init
+
+            net_mod = _make_stub_module("networks")
+            net_mod.EfficientNetB4 = mod_eb4.EfficientNetB4
+            sys.modules["networks"] = net_mod
+
+            pd_path = (repos_root / "ProDet/demo/prodet_inference.py").resolve()
+            spec_pd = importlib.util.spec_from_file_location("prodet_infer", str(pd_path))
+            mod_pd = importlib.util.module_from_spec(spec_pd)
+            spec_pd.loader.exec_module(mod_pd)
+            self.model = mod_pd.ProDet_infer()
+        finally:
+            _restore_sys_modules(saved)
+
+        sd = torch.load(weights_root / spec.checkpoint_relpath, map_location="cpu", weights_only=False)
+        res = self.model.load_state_dict(sd, strict=False)
+        if res.missing_keys:
+            raise RuntimeError(f"ProDet missing weights: {res.missing_keys}")
+        self.model.backbone.efficientnet.set_swish(memory_efficient=False)
+        self.model.to(device).eval()
+
+    @torch.inference_mode()
+    def score_recording(self, bundle: dict) -> float:
+        faces = bundle["face4hz"]
+        scores = []
+        for i in range(0, len(faces), self.batch_size):
+            x = _crops_to_tensor(faces[i:i + self.batch_size], 256, HALF_MEAN, HALF_STD, self.device)
+            with torch.amp.autocast(device_type=self.device_type, dtype=torch.bfloat16,
+                                    enabled=(self.device_type == "cuda")):
+                logits = _pad_and_run(lambda t: self.model({"image": t})["cls"], x, self.batch_size).float()
+            scores.append((logits[:, 1] - logits[:, 0]).cpu().numpy())
+        return _aggregate_frame_scores_over_windows(bundle["ts4"], np.concatenate(scores), bundle["windows"])
+
+
+class LAANetBaseline(ExternalDetector):
+    """CVPR 2024 LAA-Net PoseEfficientNet-B4 + E-FPN (SBI) detector."""
+
+    def __init__(self, spec: ExternalSpec, weights_root: Path, repos_root: Path, device: torch.device,
+                 batch_size: int = 32):
+        self.spec = spec
+        self.device = device
+        self.device_type = device.type
+        self.batch_size = batch_size
+
+        laa_root = (repos_root / "LAA-Net").resolve()
+        _purge_modules(("models",))
+        sys.path.insert(0, str(laa_root))
+        try:
+            from models.networks.pose_efficientNet import PoseEfficientNet
+        finally:
+            sys.path.remove(str(laa_root))
+
+        self.model = PoseEfficientNet(
+            model_name="efficientnet-b4",
+            include_top=False,
+            include_hm_decoder=True,
+            head_conv=64,
+            use_c2=False,
+            use_c3=True,
+            use_c4=True,
+            use_c51=True,
+            efpn=True,
+            tfpn=False,
+            se_layer=False,
+            heads={"hm": 1, "cls": 1, "cstency": 256},
+        )
+        sd = torch.load(weights_root / spec.checkpoint_relpath, map_location="cpu", weights_only=False)["state_dict"]
+        sd = {k[len("module."):] if k.startswith("module.") else k: v for k, v in sd.items()}
+        self.model.load_state_dict(sd, strict=True)
+        self.model.set_swish(memory_efficient=False)
+        self.model.to(device).eval()
+
+    @torch.inference_mode()
+    def score_recording(self, bundle: dict) -> float:
+        faces = bundle["face4hz"]
+        scores = []
+        for i in range(0, len(faces), self.batch_size):
+            x = _crops_to_tensor(faces[i:i + self.batch_size], 384, HALF_MEAN, HALF_STD, self.device)
+            with torch.amp.autocast(device_type=self.device_type, dtype=torch.bfloat16,
+                                    enabled=(self.device_type == "cuda")):
+                logits = _pad_and_run(lambda t: self.model(t)[0]["cls"].squeeze(-1), x, self.batch_size).float()
+            scores.append(logits.cpu().numpy())
+        return _aggregate_frame_scores_over_windows(bundle["ts4"], np.concatenate(scores), bundle["windows"])
+
+
+class M2TRBaseline(ExternalDetector):
+    """ICMR 2022 M2TR Multi-Modal Multi-Scale Transformer detector."""
+
+    def __init__(self, spec: ExternalSpec, weights_root: Path, repos_root: Path, device: torch.device,
+                 batch_size: int = 16):
+        self.spec = spec
+        self.device = device
+        self.device_type = device.type
+        self.batch_size = batch_size
+
+        m2_pkg = (repos_root / "M2TR/M2TR").resolve()
+        saved = {k: sys.modules.get(k) for k in ("M2TR", "M2TR.utils", "M2TR.utils.registries", "M2TR.models", "M2TR.models.modules")}
+        try:
+            sys.modules["M2TR"] = _make_stub_module("M2TR", m2_pkg)
+            sys.modules["M2TR.utils"] = _make_stub_module("M2TR.utils", m2_pkg / "utils")
+            sys.modules["M2TR.models"] = _make_stub_module("M2TR.models", m2_pkg / "models")
+            sys.modules["M2TR.models.modules"] = _make_stub_module("M2TR.models.modules", m2_pkg / "models/modules")
+            reg_mod = _make_stub_module("M2TR.utils.registries")
+            reg_mod.MODEL_REGISTRY = type("_Reg", (), {"register": lambda self, *a, **k: (lambda c: c)})()
+            sys.modules["M2TR.utils.registries"] = reg_mod
+            from M2TR.models import efficientnet as m2tr_efn
+            m2tr_efn.EfficientNet.load_pretrained_weights = lambda self, *a, **k: None
+            from M2TR.models.m2tr import M2TR
+            ckpt = torch.load(weights_root / spec.checkpoint_relpath, map_location="cpu", weights_only=False)
+            self.model = M2TR(ckpt["cfg"]["MODEL"])
+            self.model.load_state_dict(ckpt["model_state"], strict=True)
+        finally:
+            _restore_sys_modules(saved)
+
+        self.model.model.set_swish(memory_efficient=False)
+        self.model.to(device).eval()
+
+    def _forward_raw_logits(self, x: torch.Tensor) -> torch.Tensor:
+        m = self.model
+        layers: dict = {}
+        rgb = m.model.extract_textures(x, layers)
+        for attn, filt, cma in m.layers:
+            rgb = attn(rgb)
+            freq = filt(rgb)
+            rgb = cma(rgb, freq)
+        feat = F.adaptive_avg_pool2d(m.model.extract_features(rgb, layers), (1, 1)).flatten(1)
+        return m.classifier.projection(feat)
+
+    @torch.inference_mode()
+    def score_recording(self, bundle: dict) -> float:
+        faces = bundle["face4hz"]
+        scores = []
+        for i in range(0, len(faces), self.batch_size):
+            x = _crops_to_tensor(faces[i:i + self.batch_size], 320, IMAGENET_MEAN, IMAGENET_STD, self.device)
+            with torch.amp.autocast(device_type=self.device_type, dtype=torch.bfloat16,
+                                    enabled=(self.device_type == "cuda")):
+                logits = _pad_and_run(self._forward_raw_logits, x, self.batch_size).float()
+            scores.append((logits[:, 1] - logits[:, 0]).cpu().numpy())
+        return _aggregate_frame_scores_over_windows(bundle["ts4"], np.concatenate(scores), bundle["windows"])
+
+
+class DeepfakeBenchXceptionBaseline(ExternalDetector):
+    """ICCV 2019 / DeepfakeBench Xception FF++ c23 baseline."""
+
+    def __init__(self, spec: ExternalSpec, weights_root: Path, repos_root: Path, device: torch.device,
+                 batch_size: int = 32):
+        self.spec = spec
+        self.device = device
+        self.device_type = device.type
+        self.batch_size = batch_size
+
+        dfb_x = _load_dfb_xception_module(repos_root)
+        self.backbone = dfb_x.Xception(dict(mode="original", num_classes=2, inc=3, dropout=False))
+        sd = torch.load(weights_root / spec.checkpoint_relpath, map_location="cpu", weights_only=False)
+        self.backbone.load_state_dict({k[len("backbone."):]: v for k, v in sd.items() if k.startswith("backbone.")}, strict=True)
+        self.backbone.to(device).eval()
+
+    @torch.inference_mode()
+    def score_recording(self, bundle: dict) -> float:
+        faces = bundle["face4hz"]
+        scores = []
+        for i in range(0, len(faces), self.batch_size):
+            x = _crops_to_tensor(faces[i:i + self.batch_size], 256, HALF_MEAN, HALF_STD, self.device)
+            with torch.amp.autocast(device_type=self.device_type, dtype=torch.bfloat16,
+                                    enabled=(self.device_type == "cuda")):
+                logits = _pad_and_run(lambda t: self.backbone.classifier(self.backbone.features(t)), x, self.batch_size).float()
+            scores.append((logits[:, 1] - logits[:, 0]).cpu().numpy())
+        return _aggregate_frame_scores_over_windows(bundle["ts4"], np.concatenate(scores), bundle["windows"])
+
+
+class SPSLBaseline(ExternalDetector):
+    """CVPR 2021 SPSL spatial-phase shallow learning (DeepfakeBench 4-channel Xception)."""
+
+    def __init__(self, spec: ExternalSpec, weights_root: Path, repos_root: Path, device: torch.device,
+                 batch_size: int = 32):
+        self.spec = spec
+        self.device = device
+        self.device_type = device.type
+        self.batch_size = batch_size
+
+        dfb_x = _load_dfb_xception_module(repos_root)
+        self.backbone = dfb_x.Xception(dict(mode="original", num_classes=2, inc=3, dropout=False))
+        self.backbone.conv1 = nn.Conv2d(4, 32, 3, 2, 0, bias=False)
+        sd = torch.load(weights_root / spec.checkpoint_relpath, map_location="cpu", weights_only=False)
+        self.backbone.load_state_dict({k[len("backbone."):]: v for k, v in sd.items() if k.startswith("backbone.")}, strict=True)
+        self.backbone.to(device).eval()
+
+    @staticmethod
+    def _phase_without_amplitude(img: torch.Tensor) -> torch.Tensor:
+        gray = torch.mean(img.float(), dim=1, keepdim=True)
+        spec_fft = torch.fft.fftn(gray, dim=(-1, -2))
+        phase = torch.angle(spec_fft)
+        reconstructed = torch.real(torch.fft.ifftn(torch.exp(1j * phase), dim=(-1, -2)))
+        return reconstructed
+
+    @torch.inference_mode()
+    def score_recording(self, bundle: dict) -> float:
+        faces = bundle["face4hz"]
+        scores = []
+        for i in range(0, len(faces), self.batch_size):
+            x = _crops_to_tensor(faces[i:i + self.batch_size], 256, HALF_MEAN, HALF_STD, self.device)
+            phase = self._phase_without_amplitude(x)
+            x4 = torch.cat((x, phase), dim=1)
+            with torch.amp.autocast(device_type=self.device_type, dtype=torch.bfloat16,
+                                    enabled=(self.device_type == "cuda")):
+                logits = _pad_and_run(lambda t: self.backbone.classifier(self.backbone.features(t)), x4, self.batch_size).float()
+            scores.append((logits[:, 1] - logits[:, 0]).cpu().numpy())
+        return _aggregate_frame_scores_over_windows(bundle["ts4"], np.concatenate(scores), bundle["windows"])
+
+
+class SRMBaseline(ExternalDetector):
+    """CVPR 2021 SRM dual-stream high-frequency residual Xception (DeepfakeBench)."""
+
+    def __init__(self, spec: ExternalSpec, weights_root: Path, repos_root: Path, device: torch.device,
+                 batch_size: int = 32):
+        self.spec = spec
+        self.device = device
+        self.device_type = device.type
+        self.batch_size = batch_size
+
+        dfb_x = _load_dfb_xception_module(repos_root)
+        saved = _install_dfb_detector_stubs(repos_root, dfb_x)
+        try:
+            srm_path = (repos_root / "DeepfakeBench/training/detectors/srm_detector.py").resolve()
+            mod_spec = importlib.util.spec_from_file_location("dfb_det.srm_detector", str(srm_path))
+            mod_srm = importlib.util.module_from_spec(mod_spec)
+            mod_spec.loader.exec_module(mod_srm)
+
+            class _OfflineSRM(mod_srm.SRMDetector):
+                def build_backbone(self, config):
+                    return dfb_x.Xception(dict(mode="original", num_classes=2, inc=3, dropout=False))
+
+            self.model = _OfflineSRM({"backbone_name": "xception", "backbone_config": {}, "loss_func": "am_softmax"})
+        finally:
+            _restore_sys_modules(saved)
+
+        sd = torch.load(weights_root / spec.checkpoint_relpath, map_location="cpu", weights_only=False)
+        self.model.load_state_dict(sd, strict=True)
+        self.model.to(device).eval()
+
+    @torch.inference_mode()
+    def score_recording(self, bundle: dict) -> float:
+        faces = bundle["face4hz"]
+        scores = []
+        for i in range(0, len(faces), self.batch_size):
+            x = _crops_to_tensor(faces[i:i + self.batch_size], 256, HALF_MEAN, HALF_STD, self.device)
+            with torch.amp.autocast(device_type=self.device_type, dtype=torch.bfloat16,
+                                    enabled=(self.device_type == "cuda")):
+                logits = _pad_and_run(lambda t: self.model({"image": t})["cls"], x, self.batch_size).float()
+            scores.append((logits[:, 1] - logits[:, 0]).cpu().numpy())
+        return _aggregate_frame_scores_over_windows(bundle["ts4"], np.concatenate(scores), bundle["windows"])
+
+
+class RECCEBaseline(ExternalDetector):
+    """CVPR 2022 RECCE reconstruction-classification Xception (DeepfakeBench)."""
+
+    def __init__(self, spec: ExternalSpec, weights_root: Path, repos_root: Path, device: torch.device,
+                 batch_size: int = 32):
+        from functools import partial
+        self.spec = spec
+        self.device = device
+        self.device_type = device.type
+        self.batch_size = batch_size
+
+        dfb_x = _load_dfb_xception_module(repos_root)
+        saved = _install_dfb_detector_stubs(repos_root, dfb_x)
+        try:
+            rec_path = (repos_root / "DeepfakeBench/training/detectors/recce_detector.py").resolve()
+            mod_spec = importlib.util.spec_from_file_location("dfb_det.recce_detector", str(rec_path))
+            mod_rec = importlib.util.module_from_spec(mod_spec)
+            mod_spec.loader.exec_module(mod_rec)
+            mod_rec.encoder_params["xception"]["init_op"] = partial(mod_rec.xception, pretrained=False)
+            self.model = mod_rec.Recce(num_classes=2)
+        finally:
+            _restore_sys_modules(saved)
+
+        sd = torch.load(weights_root / spec.checkpoint_relpath, map_location="cpu", weights_only=False)
+        self.model.load_state_dict({k[len("model."):]: v for k, v in sd.items() if k.startswith("model.")}, strict=True)
+        self.model.to(device).eval()
+
+    @torch.inference_mode()
+    def score_recording(self, bundle: dict) -> float:
+        faces = bundle["face4hz"]
+        scores = []
+        for i in range(0, len(faces), self.batch_size):
+            x = _crops_to_tensor(faces[i:i + self.batch_size], 256, HALF_MEAN, HALF_STD, self.device)
+            with torch.amp.autocast(device_type=self.device_type, dtype=torch.bfloat16,
+                                    enabled=(self.device_type == "cuda")):
+                logits = _pad_and_run(lambda t: self.model.classifier(self.model.features(t)), x, self.batch_size).float()
+            scores.append((logits[:, 1] - logits[:, 0]).cpu().numpy())
+        return _aggregate_frame_scores_over_windows(bundle["ts4"], np.concatenate(scores), bundle["windows"])
+
+
+class PwTFDVDBaseline(ExternalDetector):
+    """ICCV 2025 PwTF-DVD pixel-wise temporal frequency 1D-FFT video detector."""
+
+    def __init__(self, spec: ExternalSpec, weights_root: Path, repos_root: Path, device: torch.device,
+                 batch_size: int = 4):
+        import torch.utils.model_zoo as model_zoo
+        self.spec = spec
+        self.device = device
+        self.batch_size = batch_size
+
+        sys.modules.setdefault("simplejson", json)
+        pwtf_inf = (repos_root / "PwTF-DVD/inference").resolve()
+        _purge_modules(("model", "config_ftcn", "slowfast", "utils"))
+        orig_load_url = model_zoo.load_url
+        sys.path.insert(0, str(pwtf_inf))
+        try:
+            from model import resnet_backbone
+            # Prevent APNResNet from fetching ImageNet ResNet-50 online; full weights load below.
+            orig_r50 = resnet_backbone.resnet50
+            resnet_backbone.resnet50 = lambda pretrained=False, **kw: orig_r50(pretrained=False, **kw)
+            from model.framework import get_model
+            self.model = get_model()
+        finally:
+            model_zoo.load_url = orig_load_url
+            sys.path.remove(str(pwtf_inf))
+
+        sd = torch.load(weights_root / spec.checkpoint_relpath, map_location="cpu", weights_only=False)
+        self.model.load_state_dict(sd, strict=True)
+        self.model.to(device).eval()
+        self.mean = torch.tensor(IMAGENET_MEAN, device=device, dtype=torch.float32).view(1, 3, 1, 1, 1)
+        self.std = torch.tensor(IMAGENET_STD, device=device, dtype=torch.float32).view(1, 3, 1, 1, 1)
+
+    @staticmethod
+    def _compute_temporal_fft(clips_u8: np.ndarray) -> np.ndarray:
+        """Compute official PwTF-DVD median-blur residual + 1D temporal FFT magnitude."""
+        out = np.empty((clips_u8.shape[0], 16, 224, 224), dtype=np.float32)
+        for bi in range(clips_u8.shape[0]):
+            clip = clips_u8[bi]  # (32, 224, 224, 3) uint8 RGB
+            res_gray = np.empty((32, 224, 224), dtype=np.uint8)
+            for ti in range(32):
+                img = clip[ti]
+                filt = cv2.medianBlur(img, 5)
+                res_gray[ti] = cv2.cvtColor(img - filt, cv2.COLOR_RGB2GRAY)
+            fft_mag = np.abs(np.fft.fft(res_gray, axis=0)[:16] / 32.0)
+            out[bi] = fft_mag.astype(np.float32)
+        return out
+
+    @torch.inference_mode()
+    def score_recording(self, bundle: dict) -> float:
+        clips = bundle["video32_224"]  # (W, 32, 224, 224, 3) uint8 RGB
+        best = None
+        for i in range(0, len(clips), self.batch_size):
+            batch_u8 = clips[i:i + self.batch_size]
+            ft = torch.from_numpy(self._compute_temporal_fft(batch_u8)).to(self.device, non_blocking=True)
+            x = torch.from_numpy(batch_u8).permute(0, 4, 1, 2, 3).to(self.device, non_blocking=True).float() / 255.0
+            x = (x - self.mean) / self.std
+            # Run in FP32 because AttentionCropFunction checks torch.cuda.FloatTensor.
+            logits = self.model(x, ft).squeeze(-1).float()
+            val = float(logits.max().item())
+            best = val if best is None else max(best, val)
+        return float(best)
+
+
+# ---------------------------------------------------------------------------
 # Factory & lockstep runner
 # ---------------------------------------------------------------------------
 
@@ -1031,6 +1736,17 @@ BUILDERS: dict[str, Callable[[ExternalSpec, Path, Path, torch.device], ExternalD
     "realforensics": lambda spec, w, r, d: RealForensicsBaseline(spec, w, r, d),
     "lipforensics": lambda spec, w, r, d: LipForensicsBaseline(spec, w, r, d),
     "ucf": lambda spec, w, r, d: UCFBaseline(spec, w, r, d),
+    "fsvfm-vitl": lambda spec, w, r, d: FSFMBaseline(spec, w, r, d),
+    "fsfm-vitb": lambda spec, w, r, d: FSFMBaseline(spec, w, r, d),
+    "prodet": lambda spec, w, r, d: ProDetBaseline(spec, w, r, d),
+    "laa-net": lambda spec, w, r, d: LAANetBaseline(spec, w, r, d),
+    "sbi": lambda spec, w, r, d: SBIBaseline(spec, w, d),
+    "m2tr": lambda spec, w, r, d: M2TRBaseline(spec, w, r, d),
+    "recce": lambda spec, w, r, d: RECCEBaseline(spec, w, r, d),
+    "srm": lambda spec, w, r, d: SRMBaseline(spec, w, r, d),
+    "spsl": lambda spec, w, r, d: SPSLBaseline(spec, w, r, d),
+    "xception": lambda spec, w, r, d: DeepfakeBenchXceptionBaseline(spec, w, r, d),
+    "pwtf-dvd": lambda spec, w, r, d: PwTFDVDBaseline(spec, w, r, d),
 }
 
 

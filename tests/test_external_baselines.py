@@ -24,6 +24,17 @@ def test_registry_has_block_a_models():
         "lipforensics",
         "ucf",
         "commfor",
+        "fsvfm-vitl",
+        "fsfm-vitb",
+        "prodet",
+        "laa-net",
+        "sbi",
+        "m2tr",
+        "recce",
+        "srm",
+        "spsl",
+        "xception",
+        "pwtf-dvd",
     }
     assert expected.issubset(EXTERNAL_REGISTRY.keys())
     for name, spec in EXTERNAL_REGISTRY.items():

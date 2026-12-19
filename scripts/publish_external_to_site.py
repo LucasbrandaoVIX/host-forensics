@@ -51,6 +51,11 @@ def main(argv=None) -> None:
         "panels": [],
         "generators": [],
     })
+    profiles.setdefault("ffpp_real_sbi", {
+        "label": "FaceForensics++ real faces only (self-blended synthesis; zero fake generators)",
+        "panels": [],
+        "generators": [],
+    })
 
     published = []
     candidates = sorted(ext_dir.glob("*.json"))
