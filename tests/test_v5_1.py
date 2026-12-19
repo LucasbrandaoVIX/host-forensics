@@ -279,13 +279,15 @@ def test_visual_only_model_skips_speech_encoder_and_runs_backward(monkeypatch):
 def test_hostbench_catalog_scope_tags():
     catalog = json.loads(Path("configs/hostbench.json").read_text())
     scopes = set(catalog["scopes"])
-    assert {"core", "out_of_scope_synthesis", "out_of_scope_audio"} <= scopes
+    assert {"core", "out_of_scope_synthesis", "out_of_scope_audio", "out_of_scope_degraded"} <= scopes
     for panel_id, panel in catalog["panels"].items():
         for gen_id, spec in panel["generators"].items():
             assert spec.get("scope") in scopes, f"Missing/invalid scope on {panel_id}/{gen_id}"
-    # TalkingHeadBench must be out_of_scope_synthesis; FF++/FaceShifter/LipSync-A must be core
+    # TalkingHeadBench must be out_of_scope_synthesis; Perturbed LRS3 must be out_of_scope_degraded
     for spec in catalog["panels"]["thb_6"]["generators"].values():
         assert spec["scope"] == "out_of_scope_synthesis"
+    for spec in catalog["panels"]["av1mpp_lrs3_perturbed"]["generators"].values():
+        assert spec["scope"] == "out_of_scope_degraded"
     for panel_id in ("ffpp_c23", "faceshifter", "celebdf_v2", "google_dfd", "lipsync_a"):
         for spec in catalog["panels"][panel_id]["generators"].values():
             assert spec["scope"] == "core"
