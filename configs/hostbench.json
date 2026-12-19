@@ -121,6 +121,27 @@
         "TalkLip-p2": {"suite": "lip", "scope": "out_of_scope_degraded", "year": 2023, "name": "TalkLip (p2 perturbed)"},
         "TalkLip-p3": {"suite": "lip", "scope": "out_of_scope_degraded", "year": 2023, "name": "TalkLip (p3 perturbed)"}
       }
+    },
+    "dfdc": {
+      "name": "DFDC", "year": 2020, "source": "https://arxiv.org/abs/2006.07397",
+      "description": "Zero-shot Meta Deepfake Detection Challenge actors recorded in diverse real-world indoor/outdoor settings and resolutions (100 visually-verified real/fake pairs balanced across 10 shards, audio-only fakes filtered out).",
+      "generators": {
+        "dfdc": {"suite": "dataset", "scope": "core", "year": 2020, "name": "DFDC manipulation pipeline"}
+      }
+    },
+    "deeperforensics_clean": {
+      "name": "DeeperForensics-1.0 · Clean", "year": 2020, "source": "https://arxiv.org/abs/2001.03024",
+      "description": "Zero-shot DF-VAE end-to-end face swaps on held-out FaceForensics++ c23 target videos (80 matched real/fake pairs from strictly held-out target IDs 860-999, clean unperturbed baseline).",
+      "generators": {
+        "DF-VAE": {"suite": "swap", "scope": "core", "year": 2020, "name": "DF-VAE (clean)"}
+      }
+    },
+    "deeperforensics_perturbed": {
+      "name": "DeeperForensics-1.0 · Perturbed", "year": 2020, "source": "https://arxiv.org/abs/2001.03024",
+      "description": "Zero-shot DF-VAE face swaps under real-world video perturbations (random_level across all 7 distortion types and levels 1-5) on held-out FF++ target IDs 860-999, paired 1-to-1 with FF++ c23 originals degraded by the exact matching official DeeperForensics distortion.",
+      "generators": {
+        "DF-VAE-perturbed": {"suite": "swap", "scope": "core", "year": 2020, "name": "DF-VAE (matched perturbed)"}
+      }
     }
   }
 }
