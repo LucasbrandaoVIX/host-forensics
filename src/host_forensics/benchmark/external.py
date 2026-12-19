@@ -1454,7 +1454,7 @@ class M2TRBaseline(ExternalDetector):
     """ICMR 2022 M2TR Multi-Modal Multi-Scale Transformer detector."""
 
     def __init__(self, spec: ExternalSpec, weights_root: Path, repos_root: Path, device: torch.device,
-                 batch_size: int = 16):
+                 batch_size: int = 4):
         self.spec = spec
         self.device = device
         self.device_type = device.type
@@ -1662,7 +1662,7 @@ class PwTFDVDBaseline(ExternalDetector):
     """ICCV 2025 PwTF-DVD pixel-wise temporal frequency 1D-FFT video detector."""
 
     def __init__(self, spec: ExternalSpec, weights_root: Path, repos_root: Path, device: torch.device,
-                 batch_size: int = 4):
+                 batch_size: int = 1):
         import torch.utils.model_zoo as model_zoo
         self.spec = spec
         self.device = device
