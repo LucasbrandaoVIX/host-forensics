@@ -29,95 +29,557 @@
     "v6": "v6/flagship/calibrated.pt",
     "v6.5": "v6_5/flagship/calibrated.pt",
     "v6.6": "v6_6/flagship/calibrated.pt",
-    "v7o": "v7o/omnihost_v7o_seed17_slurm1194/calibrated.pt"
+    "v7o": "v7o/omnihost_v7o_seed17_slurm1194/calibrated.pt",
+    "commfor": "external/commfor/model.safetensors",
+    "forensics-adapter": "external/verity/forensics_adapter/forensics_adapter.pth",
+    "fsfm-vitb": "external/wave2/fsfm/finetuned_models/FF++_DF_c23_32frames/correct_version/checkpoint-min_val_loss.pth",
+    "fsvfm-vitl": "external/wave2/fsfm/finetuned_models/FS-VFM_extensions/cross_dataset_DFD_and_DiFF/ViT-L_VF2_600e/FT_on_FF++_DF_c23_32frames/checkpoint-min_val_loss.pth",
+    "gend-clip": "external/gend_clip/model.safetensors",
+    "gend-dinov3": "external/gend_dinov3/model.safetensors",
+    "gend-pe": "external/gend_pe/model.safetensors",
+    "laa-net": "external/wave2/laanet/PoseEfficientNet_EFN_hm10_EFPN_NoBasedCLS_Focal_C3_256Cst100_8SBI_SAM(Adam)_ADV_Era1_OutSigmoid_1e7_boost500_UnFZ_model_best.pth",
+    "lipforensics": "external/verity/lipforensics/lipforensics_ff.pth",
+    "m2f2-det": "external/verity/m2f2_det/m2f2_det_stage1.pth",
+    "m2tr": "external/verity/m2tr/m2tr_ff_c23.pth",
+    "prodet": "external/wave2/prodet/ProDet_best.pth",
+    "pwtf-dvd": "external/wave2/pwtf/pwtf_dvd.pth",
+    "realforensics": "external/verity/realforensics/realforensics_ff.pth",
+    "recce": "external/verity/deepfakebench/recce_best.pth",
+    "sbi": "external/wave2/sbi/FFc23.tar",
+    "spsl": "external/verity/deepfakebench/spsl_best.pth",
+    "srm": "external/verity/deepfakebench/srm_best.pth",
+    "ucf": "external/verity/deepfakebench/ucf_best.pth",
+    "vlaforge": "external/verity/vlaforge/vlaforge.pth",
+    "xception": "external/verity/deepfakebench/xception_best.pth"
   },
-  "aliases": {"v5.1-best-calnorm": "v5.1", "v5.1-last-calnorm": "v5.1-last"},
+  "aliases": {
+    "v5.1-best-calnorm": "v5.1",
+    "v5.1-last-calnorm": "v5.1-last"
+  },
   "groups": [
-    ["v6.6"],
-    ["v6.5"],
-    ["v7o"],
-    ["v6"],
-    ["v4-dino"],
-    ["v3-dino"],
-    ["v2-dino"],
-    ["v5.1-last"],
-    ["v3-clip"],
-    ["v2-clip"],
-    ["v2-dino-strict"],
-    ["v2-clip-strict"],
-    ["v2-no-shdc"],
-    ["v4-clip"],
-    ["v5.2"],
-    ["v1-clip"],
-    ["v5.1"],
-    ["v1-no-shdc"],
-    ["v5.0-free"],
-    ["v5.0"],
-    ["v4-av"],
-    ["xl-siglip"],
-    ["lav-av"],
-    ["lav-visual"],
-    ["lav-no-kp"],
-    ["lav-standin"],
-    ["xl-av"],
-    ["v3-av"]
+    [
+      "v6.6"
+    ],
+    [
+      "v6.5"
+    ],
+    [
+      "v7o"
+    ],
+    [
+      "v6"
+    ],
+    [
+      "v4-dino"
+    ],
+    [
+      "v3-dino"
+    ],
+    [
+      "v2-dino"
+    ],
+    [
+      "v5.1-last"
+    ],
+    [
+      "v3-clip"
+    ],
+    [
+      "v2-clip"
+    ],
+    [
+      "v2-dino-strict"
+    ],
+    [
+      "v2-clip-strict"
+    ],
+    [
+      "v2-no-shdc"
+    ],
+    [
+      "v4-clip"
+    ],
+    [
+      "v5.2"
+    ],
+    [
+      "v1-clip"
+    ],
+    [
+      "v5.1"
+    ],
+    [
+      "v1-no-shdc"
+    ],
+    [
+      "v5.0-free"
+    ],
+    [
+      "v5.0"
+    ],
+    [
+      "v4-av"
+    ],
+    [
+      "xl-siglip"
+    ],
+    [
+      "lav-av"
+    ],
+    [
+      "lav-visual"
+    ],
+    [
+      "lav-no-kp"
+    ],
+    [
+      "lav-standin"
+    ],
+    [
+      "xl-av"
+    ],
+    [
+      "v3-av"
+    ]
   ],
   "comparisons": [
-    ["v6.5", "v7o"], ["v6", "v7o"],
-    ["v6.5", "v6.6"], ["v6", "v6.6"],
-    ["v6", "v6.5"], ["v5.1-last", "v6.5"], ["v4-dino", "v6.5"], ["v3-dino", "v6.5"],
-    ["v5.1-last", "v6"], ["v4-dino", "v6"], ["v3-dino", "v6"], ["v5.2", "v6"],
-    ["v5.1", "v5.2"], ["v5.1-last", "v5.2"], ["v5.1", "v5.1-last"],
-    ["v5.0", "v5.1"], ["v5.0-free", "v5.0"], ["v4-av", "v5.0"],
-    ["v4-av", "v5.1"], ["v4-av", "v5.2"],
-    ["v1-clip", "v2-clip-strict"], ["v1-clip", "v2-clip"], ["v2-clip", "v3-clip"],
-    ["v3-clip", "v4-clip"], ["v2-dino", "v3-dino"], ["v3-dino", "v4-dino"],
-    ["lav-av", "v3-av"], ["v3-av", "xl-av"], ["xl-av", "v4-av"],
-    ["v1-no-shdc", "v1-clip"], ["v2-no-shdc", "v2-clip"],
-    ["v2-clip-strict", "v2-clip"], ["v2-dino-strict", "v2-dino"],
-    ["lav-standin", "lav-av"], ["lav-no-kp", "lav-av"], ["lav-visual", "lav-av"],
-    ["xl-siglip", "v4-dino"]
+    [
+      "v6.5",
+      "v7o"
+    ],
+    [
+      "v6",
+      "v7o"
+    ],
+    [
+      "v6.5",
+      "v6.6"
+    ],
+    [
+      "v6",
+      "v6.6"
+    ],
+    [
+      "v6",
+      "v6.5"
+    ],
+    [
+      "v5.1-last",
+      "v6.5"
+    ],
+    [
+      "v4-dino",
+      "v6.5"
+    ],
+    [
+      "v3-dino",
+      "v6.5"
+    ],
+    [
+      "v5.1-last",
+      "v6"
+    ],
+    [
+      "v4-dino",
+      "v6"
+    ],
+    [
+      "v3-dino",
+      "v6"
+    ],
+    [
+      "v5.2",
+      "v6"
+    ],
+    [
+      "v5.1",
+      "v5.2"
+    ],
+    [
+      "v5.1-last",
+      "v5.2"
+    ],
+    [
+      "v5.1",
+      "v5.1-last"
+    ],
+    [
+      "v5.0",
+      "v5.1"
+    ],
+    [
+      "v5.0-free",
+      "v5.0"
+    ],
+    [
+      "v4-av",
+      "v5.0"
+    ],
+    [
+      "v4-av",
+      "v5.1"
+    ],
+    [
+      "v4-av",
+      "v5.2"
+    ],
+    [
+      "v1-clip",
+      "v2-clip-strict"
+    ],
+    [
+      "v1-clip",
+      "v2-clip"
+    ],
+    [
+      "v2-clip",
+      "v3-clip"
+    ],
+    [
+      "v3-clip",
+      "v4-clip"
+    ],
+    [
+      "v2-dino",
+      "v3-dino"
+    ],
+    [
+      "v3-dino",
+      "v4-dino"
+    ],
+    [
+      "lav-av",
+      "v3-av"
+    ],
+    [
+      "v3-av",
+      "xl-av"
+    ],
+    [
+      "xl-av",
+      "v4-av"
+    ],
+    [
+      "v1-no-shdc",
+      "v1-clip"
+    ],
+    [
+      "v2-no-shdc",
+      "v2-clip"
+    ],
+    [
+      "v2-clip-strict",
+      "v2-clip"
+    ],
+    [
+      "v2-dino-strict",
+      "v2-dino"
+    ],
+    [
+      "lav-standin",
+      "lav-av"
+    ],
+    [
+      "lav-no-kp",
+      "lav-av"
+    ],
+    [
+      "lav-visual",
+      "lav-av"
+    ],
+    [
+      "xl-siglip",
+      "v4-dino"
+    ],
+    [
+      "commfor",
+      "v6.6"
+    ],
+    [
+      "commfor",
+      "v6.5"
+    ],
+    [
+      "forensics-adapter",
+      "v6.6"
+    ],
+    [
+      "forensics-adapter",
+      "v6.5"
+    ],
+    [
+      "fsfm-vitb",
+      "v6.6"
+    ],
+    [
+      "fsfm-vitb",
+      "v6.5"
+    ],
+    [
+      "fsvfm-vitl",
+      "v6.6"
+    ],
+    [
+      "fsvfm-vitl",
+      "v6.5"
+    ],
+    [
+      "gend-clip",
+      "v6.6"
+    ],
+    [
+      "gend-clip",
+      "v6.5"
+    ],
+    [
+      "gend-dinov3",
+      "v6.6"
+    ],
+    [
+      "gend-dinov3",
+      "v6.5"
+    ],
+    [
+      "gend-pe",
+      "v6.6"
+    ],
+    [
+      "gend-pe",
+      "v6.5"
+    ],
+    [
+      "laa-net",
+      "v6.6"
+    ],
+    [
+      "laa-net",
+      "v6.5"
+    ],
+    [
+      "lipforensics",
+      "v6.6"
+    ],
+    [
+      "lipforensics",
+      "v6.5"
+    ],
+    [
+      "m2f2-det",
+      "v6.6"
+    ],
+    [
+      "m2f2-det",
+      "v6.5"
+    ],
+    [
+      "m2tr",
+      "v6.6"
+    ],
+    [
+      "m2tr",
+      "v6.5"
+    ],
+    [
+      "prodet",
+      "v6.6"
+    ],
+    [
+      "prodet",
+      "v6.5"
+    ],
+    [
+      "pwtf-dvd",
+      "v6.6"
+    ],
+    [
+      "pwtf-dvd",
+      "v6.5"
+    ],
+    [
+      "realforensics",
+      "v6.6"
+    ],
+    [
+      "realforensics",
+      "v6.5"
+    ],
+    [
+      "recce",
+      "v6.6"
+    ],
+    [
+      "recce",
+      "v6.5"
+    ],
+    [
+      "sbi",
+      "v6.6"
+    ],
+    [
+      "sbi",
+      "v6.5"
+    ],
+    [
+      "spsl",
+      "v6.6"
+    ],
+    [
+      "spsl",
+      "v6.5"
+    ],
+    [
+      "srm",
+      "v6.6"
+    ],
+    [
+      "srm",
+      "v6.5"
+    ],
+    [
+      "ucf",
+      "v6.6"
+    ],
+    [
+      "ucf",
+      "v6.5"
+    ],
+    [
+      "vlaforge",
+      "v6.6"
+    ],
+    [
+      "vlaforge",
+      "v6.5"
+    ],
+    [
+      "xception",
+      "v6.6"
+    ],
+    [
+      "xception",
+      "v6.5"
+    ]
   ],
   "training_profiles": {
     "ffpp_visual": {
       "label": "FF++ c23 (Deepfakes, Face2Face, FaceSwap, NeuralTextures)",
-      "panels": ["ffpp_c23"],
-      "generators": ["Deepfakes", "Face2Face", "FaceSwap", "NeuralTextures"]
+      "panels": [
+        "ffpp_c23"
+      ],
+      "generators": [
+        "Deepfakes",
+        "Face2Face",
+        "FaceSwap",
+        "NeuralTextures"
+      ]
     },
     "ffpp_diffsbv_visual": {
       "label": "FF++ c23 (4 methods) + Diff-SBV (FF++/LAV-DF genuine reals)",
-      "panels": ["ffpp_c23"],
-      "generators": ["Deepfakes", "Face2Face", "FaceSwap", "NeuralTextures"]
+      "panels": [
+        "ffpp_c23"
+      ],
+      "generators": [
+        "Deepfakes",
+        "Face2Face",
+        "FaceSwap",
+        "NeuralTextures"
+      ]
     },
     "lavdf_av": {
       "label": "LAV-DF (Wav2Lip + TTS)",
-      "panels": ["lavdf"],
+      "panels": [
+        "lavdf"
+      ],
       "generators": []
     },
     "v5_multi": {
       "label": "MOZAIC (InSwapper), MAVOS-DD (InSwapper, LivePortrait, FreeVC), LipSync-A (TalkLip), LAV-DF",
-      "panels": ["lavdf"],
-      "generators": ["InSwapper", "LivePortrait", "TalkLip", "TalkLip-p1", "TalkLip-p2", "TalkLip-p3"]
+      "panels": [
+        "lavdf"
+      ],
+      "generators": [
+        "InSwapper",
+        "LivePortrait",
+        "TalkLip",
+        "TalkLip-p1",
+        "TalkLip-p2",
+        "TalkLip-p3"
+      ]
     },
     "v6_visual": {
       "label": "Visual-only: FF++ c23 (<720), LAV-DF visual, MAVOS-DD (LivePortrait, InSwapper), LipSync-A (TalkLip), capped MOZAIC, 3-family Multi-SBV",
-      "panels": ["ffpp_c23", "lavdf"],
-      "generators": ["Deepfakes", "Face2Face", "FaceSwap", "NeuralTextures", "InSwapper", "LivePortrait", "TalkLip", "TalkLip-p1", "TalkLip-p2", "TalkLip-p3"]
+      "panels": [
+        "ffpp_c23",
+        "lavdf"
+      ],
+      "generators": [
+        "Deepfakes",
+        "Face2Face",
+        "FaceSwap",
+        "NeuralTextures",
+        "InSwapper",
+        "LivePortrait",
+        "TalkLip",
+        "TalkLip-p1",
+        "TalkLip-p2",
+        "TalkLip-p3"
+      ]
     },
     "v65_visual": {
       "label": "Visual-only v6.5 (step 10000): Native-HD 320px, STHostSHDC, DualRefFastForensics, FF++ c23 (<720), LAV-DF visual-heavy, MAVOS-DD (LivePortrait, InSwapper), LipSync-A (TalkLip), capped MOZAIC, Multi-SBV v2, symmetric perturbations",
-      "panels": ["ffpp_c23", "lavdf"],
-      "generators": ["Deepfakes", "Face2Face", "FaceSwap", "NeuralTextures", "InSwapper", "LivePortrait", "TalkLip", "TalkLip-p1", "TalkLip-p2", "TalkLip-p3"]
+      "panels": [
+        "ffpp_c23",
+        "lavdf"
+      ],
+      "generators": [
+        "Deepfakes",
+        "Face2Face",
+        "FaceSwap",
+        "NeuralTextures",
+        "InSwapper",
+        "LivePortrait",
+        "TalkLip",
+        "TalkLip-p1",
+        "TalkLip-p2",
+        "TalkLip-p3"
+      ]
     },
     "v66_ffpp": {
       "label": "Visual-only v6.6 (step 4500): Strictly FF++ c23 (<720 train, 720..799 dev, 800..859 cal), all-24-block LN-only DINOv3-L/16, HypersphericalGlobalHead + CosineSTHostSHDC + CosineFastForensics, Open-GOP-safe single-pass decode, native FF++ temporal splicing + MultiFamilyVisualSBV66",
-      "panels": ["ffpp_c23"],
-      "generators": ["Deepfakes", "Face2Face", "FaceSwap", "NeuralTextures"]
+      "panels": [
+        "ffpp_c23"
+      ],
+      "generators": [
+        "Deepfakes",
+        "Face2Face",
+        "FaceSwap",
+        "NeuralTextures"
+      ]
     },
     "v7o_visual": {
       "label": "Visual-only OmniHost v7o (step 5500): Single-backbone DINOv3-L/16 (GenD LN + Effort Orthogonal QKV-LoRA), face-detector-free Global + motion-guided 1:1 native tile, ActionFormer pyramid + SpatialMaskDecoder, FF++ c23 (<720), LAV-DF visual, MAVOS-DD (LivePortrait, InSwapper), ANAKIN (80% URL-disjoint), HDTF/VFHQ reals, Omni-SBV (zero TalkLip/MOZAIC fakes)",
-      "panels": ["ffpp_c23", "lavdf"],
-      "generators": ["Deepfakes", "Face2Face", "FaceSwap", "NeuralTextures", "InSwapper", "LivePortrait"]
+      "panels": [
+        "ffpp_c23",
+        "lavdf"
+      ],
+      "generators": [
+        "Deepfakes",
+        "Face2Face",
+        "FaceSwap",
+        "NeuralTextures",
+        "InSwapper",
+        "LivePortrait"
+      ]
+    },
+    "commfor_aigi": {
+      "label": "Community Forensics (~4,803 AIGI generators, zero facial-video deepfake training)",
+      "panels": [],
+      "generators": []
+    },
+    "ffpp_real_sbi": {
+      "label": "FaceForensics++ real faces only (self-blended synthesis; zero fake generators)",
+      "panels": [],
+      "generators": []
     }
   },
   "model_training": {
@@ -150,6 +612,27 @@
     "v6": "v6_visual",
     "v6.5": "v65_visual",
     "v6.6": "v66_ffpp",
-    "v7o": "v7o_visual"
+    "v7o": "v7o_visual",
+    "commfor": "commfor_aigi",
+    "forensics-adapter": "ffpp_visual",
+    "fsfm-vitb": "ffpp_visual",
+    "fsvfm-vitl": "ffpp_visual",
+    "gend-clip": "ffpp_visual",
+    "gend-dinov3": "ffpp_visual",
+    "gend-pe": "ffpp_visual",
+    "laa-net": "ffpp_real_sbi",
+    "lipforensics": "ffpp_visual",
+    "m2f2-det": "ffpp_visual",
+    "m2tr": "ffpp_visual",
+    "prodet": "ffpp_visual",
+    "pwtf-dvd": "ffpp_visual",
+    "realforensics": "ffpp_visual",
+    "recce": "ffpp_visual",
+    "sbi": "ffpp_real_sbi",
+    "spsl": "ffpp_visual",
+    "srm": "ffpp_visual",
+    "ucf": "ffpp_visual",
+    "vlaforge": "ffpp_visual",
+    "xception": "ffpp_visual"
   }
 }

@@ -140,13 +140,18 @@ def payload(lock, catalog, roster, report, status):
             "panels": prof.get("panels", []),
             "generators": prof.get("generators", []),
         }
+    external = sorted(
+        name for name, src in roster["models"].items()
+        if isinstance(src, str) and src.startswith("external/")
+    )
     return dict(cells=cells, scopes=catalog.get("scopes", {}), suites=catalog["suites"],
                 panels=catalog["panels"], references=catalog["references"], release=lock["version"],
                 digest=lock["digest"], entries=len(test), unique=len({r["sha256"] for r in test}),
                 core_panels=len({c["panel"] for c in core_cells}),
                 core_generators=len(core_cells),
                 core_edits=sum(c["positive"] for c in core_cells),
-                roster=list(roster["models"]), aliases=roster["aliases"], training=training,
+                roster=list(roster["models"]), aliases=roster["aliases"], external=external,
+                training=training,
                 models={name: {"results": _enrich_temporal(m["results"], catalog),
                                "audio": m["audio"], "step": m.get("step")}
                         for name, m in models.items()},
