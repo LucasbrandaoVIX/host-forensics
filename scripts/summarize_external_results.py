@@ -17,7 +17,8 @@ def main(argv=None):
     p.add_argument("--lock", default="eval_results/global_v1/full.json")
     p.add_argument("--exports-dir", default="eval_results/global_v1/external/full")
     p.add_argument("--references", nargs="*",
-                   default=["eval_results/global_v1/history/exports/v6.5.json",
+                   default=["eval_results/global_v1/history/exports/v6.6.json",
+                            "eval_results/global_v1/history/exports/v6.5.json",
                             "eval_results/global_v1/history/exports/v6.json"])
     p.add_argument("--out-json", default="eval_results/global_v1/external/block_a_report.json")
     p.add_argument("--out-md", default="eval_results/global_v1/external/block_a_leaderboard.md")
@@ -37,15 +38,16 @@ def main(argv=None):
             exports[exp["name"]] = exp
 
     models = {
-        name: summarize(lock, exp, scope=CORE_SCOPE, catalog=cat, allow_partial_panels=False)
+        name: summarize(lock, exp, scope=CORE_SCOPE, catalog=cat)
         for name, exp in exports.items()
     }
 
+    target = "v6.6" if "v6.6" in exports else ("v6.5" if "v6.5" in exports else None)
     pairs = []
-    if "v6.5" in exports:
+    if target:
         for name in sorted(exports):
             if name in EXTERNAL_REGISTRY:
-                pairs.append(audit_pair(lock, exports[name], exports["v6.5"], models, scope=CORE_SCOPE, catalog=cat))
+                pairs.append(audit_pair(lock, exports[name], exports[target], models, scope=CORE_SCOPE, catalog=cat))
 
     report = dict(suite=lock["digest"], profile=lock["profile"], scope=CORE_SCOPE,
                   models=models, comparisons=pairs)
@@ -87,16 +89,16 @@ def main(argv=None):
     if pairs:
         lines += [
             "",
-            "## Paired Bootstrap Comparison (`baseline → v6.5`, 2,000 source-group draws)",
+            f"## Paired Bootstrap Comparison (`baseline → {target}`, 2,000 source-group draws)",
             "",
-            "| Baseline → `v6.5` | Δ AUROC (pts) | 95% CI | Δ Recall (pts) | 95% CI (recal) | Assessment |",
+            f"| Baseline → `{target}` | Δ AUROC (pts) | 95% CI | Δ Recall (pts) | 95% CI (recal) | Assessment |",
             "|---|---:|---:|---:|---:|---|",
         ]
         for pair in sorted(pairs, key=lambda x: x["auroc_delta"]):
             aci = f"[{pair['auroc_ci95'][0]*100:+.2f}, {pair['auroc_ci95'][1]*100:+.2f}]"
             rci = f"[{pair['calibration_ci95'][0]*100:+.2f}, {pair['calibration_ci95'][1]*100:+.2f}]"
             lines.append(
-                f"| `{pair['baseline']}` → `v6.5` | {pair['auroc_delta']*100:+.2f} | {aci} | "
+                f"| `{pair['baseline']}` → `{target}` | {pair['auroc_delta']*100:+.2f} | {aci} | "
                 f"{pair['delta']*100:+.2f} | {rci} | {pair['verdict']} |"
             )
 

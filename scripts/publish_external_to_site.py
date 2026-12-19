@@ -9,7 +9,7 @@ import shutil
 
 from host_forensics.benchmark.external import EXTERNAL_REGISTRY
 from host_forensics.benchmark.history import build_report, render
-from host_forensics.benchmark.runner import validate_export, validate_partial_export
+from host_forensics.benchmark.runner import validate_export
 from host_forensics.benchmark.suite import read
 
 ROOT = Path("eval_results/global_v1/history")
@@ -69,9 +69,9 @@ def main(argv=None) -> None:
         shutil.copy2(src, dst)
         plan["models"][name] = f"external/{spec.checkpoint_relpath}"
         plan.setdefault("model_training", {})[name] = spec.training_profile
-        pair = [name, "v6.5"]
-        if pair not in plan["comparisons"]:
-            plan["comparisons"].append(pair)
+        for ref_model in ("v6.6", "v6.5"):
+            if ref_model in plan["models"] and [name, ref_model] not in plan["comparisons"]:
+                plan["comparisons"].append([name, ref_model])
         published.append(name)
 
     if not published:
@@ -82,38 +82,31 @@ def main(argv=None) -> None:
 
     # Reload all exports in plan and rebuild report.json, status.json, leaderboard.md, hostbench.html
     exports = {}
-    full_count = 0
     for name in plan["models"]:
         p = EXPORTS / f"{name}.json"
         if not p.is_file():
             continue
         d = read(p)
-        missing = validate_partial_export(lock, d)
-        if not missing:
-            full_count += 1
+        validate_export(lock, d)
         exports[name] = d
 
     report = build_report(
         lock, exports, plan, scope="core",
-        allow_mixed_code=True, allow_partial_panels=True, allow_mixed_env=True,
+        allow_mixed_code=True, allow_mixed_env=True,
     )
     atomic(ROOT / "report.json", report)
 
-    all_complete = full_count == len(plan["models"])
+    all_complete = len(exports) == len(plan["models"])
     state_msg = (
-        "Complete on 14/14 panels"
+        "Complete"
         if all_complete
-        else f"{full_count}/{len(plan['models'])} checkpoint policies complete on 14/14 panels"
+        else f"{len(exports)}/{len(plan['models'])} checkpoint policies complete"
     )
     status = {
         "state": state_msg,
         "updated": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
         "suite": lock["digest"],
-        "jobs": {
-            n: ("scored" if not validate_partial_export(lock, exports[n]) else "queued (delta)")
-            for n in plan["models"]
-            if n in exports
-        },
+        "jobs": {n: "scored" for n in plan["models"] if n in exports},
     }
     atomic(ROOT / "status.json", status)
     atomic(ROOT / "leaderboard.md", render(report, plan, status, overlap["counts"]))
