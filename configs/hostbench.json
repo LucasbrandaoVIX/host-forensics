@@ -2,7 +2,8 @@
   "scopes": {
     "core": "In-scope: edited real video",
     "out_of_scope_synthesis": "Out-of-scope: I2V / avatars",
-    "out_of_scope_audio": "Out-of-scope: audio / AV"
+    "out_of_scope_audio": "Out-of-scope: audio / AV",
+    "out_of_scope_degraded": "Out-of-scope: extreme degradation"
   },
   "suites": {
     "swap": "Face swaps",
@@ -114,11 +115,11 @@
     },
     "av1mpp_lrs3_perturbed": {
       "name": "AV-Deepfake1M++ · LRS3 Perturbed", "year": 2025, "source": "https://arxiv.org/abs/2507.20579",
-      "description": "Zero-shot unseen LRS3 TED-talk recordings under real-world online video degradations (p1/p2/p3: blur, noise, compression, rolling shutter, lens/exposure shifts) with localized TalkLip edits and verified temporal intervals.",
+      "description": "Out-of-scope extreme degradation diagnostic: 224x224 LRS3 clips with 0.1–0.4 s TalkLip mouth edits under stacked blur/noise/posterization, segment-only real glitches, and real-vs-fake clip-length skew. Excluded from core visual metrics.",
       "generators": {
-        "TalkLip-p1": {"suite": "lip", "scope": "core", "year": 2023, "name": "TalkLip (p1 perturbed)"},
-        "TalkLip-p2": {"suite": "lip", "scope": "core", "year": 2023, "name": "TalkLip (p2 perturbed)"},
-        "TalkLip-p3": {"suite": "lip", "scope": "core", "year": 2023, "name": "TalkLip (p3 perturbed)"}
+        "TalkLip-p1": {"suite": "lip", "scope": "out_of_scope_degraded", "year": 2023, "name": "TalkLip (p1 perturbed)"},
+        "TalkLip-p2": {"suite": "lip", "scope": "out_of_scope_degraded", "year": 2023, "name": "TalkLip (p2 perturbed)"},
+        "TalkLip-p3": {"suite": "lip", "scope": "out_of_scope_degraded", "year": 2023, "name": "TalkLip (p3 perturbed)"}
       }
     }
   }

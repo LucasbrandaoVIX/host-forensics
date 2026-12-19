@@ -106,7 +106,10 @@ def filter_visual_summary(visual_summary, scope=CORE_SCOPE, catalog=None):
     for panel_name, pdata in sorted(visual_summary.get("panels", {}).items()):
         selected = {}
         for gen_name, gdata in pdata.get("by_generator", {}).items():
-            gscope = gdata.get("scope") or cell_scope(panel_name, gen_name, cat)
+            if cat and panel_name in cat.get("panels", {}):
+                gscope = cell_scope(panel_name, gen_name, cat)
+            else:
+                gscope = gdata.get("scope") or cell_scope(panel_name, gen_name, cat)
             if (not scope or scope == "all") or gscope == scope:
                 selected[gen_name] = gdata
         if not selected:
