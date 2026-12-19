@@ -111,7 +111,7 @@ def main(argv=None) -> None:
         "state": state_msg,
         "updated": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
         "suite": lock["digest"],
-        "jobs": {n: "scored" for n in plan["models"] if n in exports},
+        "jobs": {n: ("scored" if n in exports else "pending") for n in plan["models"]},
     }
     atomic(ROOT / "status.json", status)
     atomic(ROOT / "leaderboard.md", render(report, plan, status, overlap["counts"]))
